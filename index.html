@@ -1,0 +1,2331 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TransitMitra — Namma BMTC + Google Maps Style Transit & Live Bus Tracker</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    }
+    .leaflet-container {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      z-index: 1;
+      background: #1e293b;
+    }
+    body.large-text {
+      font-size: 112%;
+    }
+    body.high-contrast {
+      background-color: #09090b !important;
+      color: #f4f4f5 !important;
+    }
+    body.high-contrast .hc-card {
+      background-color: #18181b !important;
+      border-color: #52525b !important;
+      color: #fafafa !important;
+    }
+    body.high-contrast .hc-muted {
+      color: #d4d4d8 !important;
+    }
+    body.high-contrast .hc-input {
+      background-color: #09090b !important;
+      border-color: #a1a1aa !important;
+      color: #fafafa !important;
+    }
+    .custom-scroll::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 999px;
+    }
+    .custom-marker {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 9999px;
+      border: 2.5px solid #ffffff;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+      color: #ffffff;
+      font-weight: 800;
+      font-size: 10px;
+      transition: transform 0.15s ease;
+    }
+    .custom-marker:hover {
+      transform: scale(1.16);
+    }
+    .bus-marker {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 2px 7px;
+      border-radius: 9999px;
+      border: 2px solid #ffffff;
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45);
+      color: #ffffff;
+      font-weight: 800;
+      font-size: 10px;
+      white-space: nowrap;
+      letter-spacing: 0.02em;
+      transition: transform 0.15s ease;
+    }
+    .bus-marker.tracked {
+      box-shadow: 0 0 0 4px rgba(250, 204, 21, 0.9), 0 4px 14px rgba(0, 0, 0, 0.5);
+      transform: scale(1.15);
+    }
+    .user-pulse {
+      width: 18px;
+      height: 18px;
+      background: #0ea5e9;
+      border: 3px solid #ffffff;
+      border-radius: 9999px;
+      box-shadow: 0 0 0 6px rgba(14, 165, 233, 0.32);
+    }
+    .live-dot {
+      animation: pulseDot 1.6s infinite;
+    }
+    @keyframes pulseDot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(1.25); }
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen flex flex-col">
+  <div id="srAnnouncer" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+
+  <!-- Header -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30 hc-card shadow-sm">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-2.5 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-600 to-teal-700 text-white flex items-center justify-center shrink-0 shadow-sm">
+          <i data-lucide="navigation" class="w-5 h-5"></i>
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2 flex-wrap">
+            <h1 class="text-base sm:text-lg font-extrabold tracking-tight truncate">TransitMitra</h1>
+            <span class="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 live-dot"></span> Namma BMTC + Maps Hybrid
+            </span>
+          </div>
+          <p class="text-[11px] sm:text-xs text-slate-500 truncate hc-muted">Metro • BMTC • KSRTC • Private Contract Buses</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <button id="btnLocate" type="button" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold bg-sky-50 text-sky-700 border border-sky-200 hover:bg-sky-100 transition">
+          <i data-lucide="locate-fixed" class="w-3.5 h-3.5"></i>
+          <span class="hidden sm:inline">My Location</span>
+        </button>
+        <button id="btnLang" type="button" title="Switch language (English / ಕನ್ನಡ)" class="inline-flex items-center justify-center px-2.5 h-8 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 transition text-xs font-bold">
+          ಕನ್ನಡ
+        </button>
+        <button id="btnFont" type="button" title="Toggle larger text" class="inline-flex items-center justify-center w-8 h-8 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 transition hc-card text-xs font-bold">
+          A+
+        </button>
+        <button id="btnContrast" type="button" title="Toggle high contrast mode" class="inline-flex items-center justify-center w-8 h-8 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 transition hc-card">
+          <i data-lucide="contrast" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </div>
+
+    <!-- Navigation Tabs -->
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 flex items-center gap-1 overflow-x-auto custom-scroll border-t border-slate-100">
+      <button type="button" data-tab="live" class="nav-tab px-3.5 py-2.5 text-xs sm:text-sm font-semibold border-b-2 border-emerald-600 text-emerald-700 whitespace-nowrap flex items-center gap-1.5">
+        <span class="w-2 h-2 rounded-full bg-rose-500 live-dot"></span> Live Vehicles
+        <span id="liveCountBadge" class="ml-0.5 px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">9</span>
+      </button>
+      <button type="button" data-tab="planner" class="nav-tab px-3.5 py-2.5 text-xs sm:text-sm font-medium border-b-2 border-transparent text-slate-600 hover:text-slate-900 whitespace-nowrap flex items-center gap-1.5 hc-muted">
+        <i data-lucide="route" class="w-4 h-4"></i> Plan Route
+      </button>
+      <button type="button" data-tab="nearby" class="nav-tab px-3.5 py-2.5 text-xs sm:text-sm font-medium border-b-2 border-transparent text-slate-600 hover:text-slate-900 whitespace-nowrap flex items-center gap-1.5 hc-muted">
+        <i data-lucide="map-pin" class="w-4 h-4"></i> Nearby Stops
+      </button>
+      <button type="button" data-tab="lines" class="nav-tab px-3.5 py-2.5 text-xs sm:text-sm font-medium border-b-2 border-transparent text-slate-600 hover:text-slate-900 whitespace-nowrap flex items-center gap-1.5 hc-muted">
+        <i data-lucide="bus" class="w-4 h-4"></i> Transit Lines
+      </button>
+      <button type="button" data-tab="community" class="nav-tab px-3.5 py-2.5 text-xs sm:text-sm font-medium border-b-2 border-transparent text-slate-600 hover:text-slate-900 whitespace-nowrap flex items-center gap-1.5 hc-muted">
+        <i data-lucide="accessibility" class="w-4 h-4"></i> Reports
+        <span id="reportBadge" class="ml-0.5 px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-slate-200 text-slate-700">2</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-4">
+
+    <!-- Hybrid Status & Location Strip -->
+    <div class="mb-4 flex flex-wrap items-center justify-between gap-2 bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 hc-card shadow-sm">
+      <div class="flex items-center gap-2 text-xs sm:text-sm min-w-0">
+        <span class="w-2.5 h-2.5 rounded-full bg-sky-500 shrink-0"></span>
+        <span class="text-slate-500 hc-muted shrink-0">Reference:</span>
+        <strong id="activeLocLabel" class="truncate text-slate-800 hc-card">Peenya Metro Area</strong>
+        <span id="activeCoords" class="hidden md:inline text-xs text-slate-400 font-mono">(13.0331, 77.5333)</span>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
+          <i data-lucide="radio" class="w-3 h-3"></i> Simulated Live GPS Demo
+        </span>
+        <select id="simLocation" class="text-xs rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 font-medium text-slate-700 hc-input">
+          <option value="peenya">Peenya Metro</option>
+          <option value="peenya_ind">Peenya Industry</option>
+          <option value="basaveshwara">Basaveshwara (KSRTC)</option>
+          <option value="peenya_2nd">Peenya 2nd Stage</option>
+          <option value="jalahalli">Jalahalli Cross</option>
+          <option value="yesh_metro">Yeshwanthpur Jn</option>
+          <option value="challaghatta">Challaghatta Metro</option>
+          <option value="bidadi">Bidadi Town / Stn</option>
+          <option value="electronic_city">Electronic City</option>
+        </select>
+      </div>
+    </div>
+
+    <!-- Layout Grid: Left Panel + Persistent Satellite Map -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+
+      <!-- Left Dynamic Column -->
+      <section class="lg:col-span-5 space-y-4">
+
+        <!-- TAB 1: LIVE VEHICLES (Namma BMTC Track My Bus Style) -->
+        <div id="tab-live" class="tab-panel space-y-3">
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 hc-card">
+            <div class="flex items-center justify-between gap-2 mb-2.5">
+              <div>
+                <h2 class="text-sm font-bold flex items-center gap-1.5">
+                  <i data-lucide="radar" class="w-4 h-4 text-emerald-600"></i> Live Fleet Radar
+                </h2>
+                <p class="text-[11px] text-slate-500 hc-muted">Track BMTC, KSRTC &amp; private contract shuttles on Peenya corridors</p>
+              </div>
+              <button id="btnToggleSim" type="button" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-slate-900 text-white hover:bg-slate-700 transition flex items-center gap-1 shrink-0">
+                <i data-lucide="pause" class="w-3.5 h-3.5" id="simIcon"></i>
+                <span id="simText">Pause</span>
+              </button>
+            </div>
+
+            <input id="liveSearch" type="text" placeholder="Search route no., vehicle ID, or stop (e.g. KSRTC, 273, Contract)..." class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs sm:text-sm mb-2.5 focus:outline-none focus:ring-2 focus:ring-emerald-500 hc-input" />
+
+            <!-- Operator Quick Filters -->
+            <div class="flex flex-wrap gap-1.5" id="operatorFilters">
+              <button type="button" data-op="all" class="op-btn px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-900 text-white border border-slate-900">All</button>
+              <button type="button" data-op="bmtc" class="op-btn px-2.5 py-1 rounded-full text-[11px] font-semibold bg-blue-50 text-blue-700 border border-blue-200">BMTC</button>
+              <button type="button" data-op="ksrtc" class="op-btn px-2.5 py-1 rounded-full text-[11px] font-semibold bg-orange-50 text-orange-800 border border-orange-200">KSRTC</button>
+              <button type="button" data-op="contract" class="op-btn px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-900 border border-amber-300">Private Contract</button>
+              <button type="button" data-op="metro" class="op-btn px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">Metro</button>
+            </div>
+          </div>
+
+          <div id="liveVehicleList" class="space-y-2.5 max-h-[500px] overflow-y-auto custom-scroll pr-1"></div>
+        </div>
+
+        <!-- TAB 2: PLAN ROUTE (Google Maps Style) -->
+        <div id="tab-planner" class="tab-panel hidden space-y-4">
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 hc-card">
+            <div class="flex items-center justify-between mb-3">
+              <h2 class="text-sm font-bold flex items-center gap-2">
+                <i data-lucide="compass" class="w-4 h-4 text-emerald-600"></i> Journey Planner
+              </h2>
+              <button id="btnSaveRoute" type="button" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 transition">
+                <i data-lucide="bookmark" class="w-3 h-3"></i> Save Route
+              </button>
+            </div>
+            <div id="savedRoutesBar" class="mb-3 flex flex-wrap gap-1.5"></div>
+
+            <div class="space-y-2.5 relative">
+              <div>
+                <label for="originSelect" class="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1 hc-muted">From</label>
+                <select id="originSelect" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500 hc-input"></select>
+              </div>
+
+              <div class="flex justify-center -my-1.5 relative z-10">
+                <button id="btnSwap" type="button" title="Swap origin and destination" class="inline-flex items-center justify-center w-8 h-8 rounded-full bg-white border border-slate-300 shadow-sm text-slate-600 hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-300 transition hc-card">
+                  <i data-lucide="arrow-up-down" class="w-3.5 h-3.5"></i>
+                </button>
+              </div>
+
+              <div>
+                <label for="destSelect" class="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1 hc-muted">To</label>
+                <select id="destSelect" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500 hc-input"></select>
+              </div>
+
+              <div class="pt-2">
+                <span class="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1.5 hc-muted">Preference</span>
+                <div class="grid grid-cols-4 gap-1.5" id="prefButtons">
+                  <button type="button" data-pref="all" class="pref-btn px-2 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 text-white border border-emerald-600 transition">All</button>
+                  <button type="button" data-pref="fastest" class="pref-btn px-2 py-1.5 rounded-lg text-xs font-medium bg-slate-50 text-slate-700 border border-slate-200 hover:bg-slate-100 transition hc-input">Fastest</button>
+                  <button type="button" data-pref="cheapest" class="pref-btn px-2 py-1.5 rounded-lg text-xs font-medium bg-slate-50 text-slate-700 border border-slate-200 hover:bg-slate-100 transition hc-input">Cheapest</button>
+                  <button type="button" data-pref="accessible" class="pref-btn px-2 py-1.5 rounded-lg text-xs font-medium bg-slate-50 text-slate-700 border border-slate-200 hover:bg-slate-100 transition hc-input">Step-Free</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div id="routeResults" class="space-y-3"></div>
+          <div id="modeComparison" class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 hc-card"></div>
+        </div>
+
+        <!-- TAB 3: NEARBY FACILITIES -->
+        <div id="tab-nearby" class="tab-panel hidden space-y-4">
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 hc-card">
+            <h2 class="text-sm font-bold mb-2.5 flex items-center gap-2">
+              <i data-lucide="map-pin" class="w-4 h-4 text-sky-600"></i> Nearby Transport Facilities
+            </h2>
+            <input id="nearbySearch" type="text" placeholder="Search station, KSRTC terminal, or bus stop..." class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm mb-3 focus:outline-none focus:ring-2 focus:ring-sky-500 hc-input" />
+            <div class="flex flex-wrap gap-1.5" id="facilityFilters">
+              <button type="button" data-filter="all" class="fac-btn px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-900 text-white">All</button>
+              <button type="button" data-filter="metro" class="fac-btn px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">Metro</button>
+              <button type="button" data-filter="bus" class="fac-btn px-2.5 py-1 rounded-full text-xs font-medium bg-blue-50 text-blue-700 border border-blue-200">Bus / KSRTC</button>
+              <button type="button" data-filter="rail" class="fac-btn px-2.5 py-1 rounded-full text-xs font-medium bg-cyan-50 text-cyan-800 border border-cyan-200">Railway</button>
+              <button type="button" data-filter="accessible" class="fac-btn px-2.5 py-1 rounded-full text-xs font-medium bg-amber-50 text-amber-800 border border-amber-200">Wheelchair</button>
+              <button type="button" data-filter="parking" class="fac-btn px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-700 border border-slate-200">Parking</button>
+            </div>
+          </div>
+          <div id="nearbyList" class="space-y-2.5 max-h-[470px] overflow-y-auto custom-scroll pr-1"></div>
+        </div>
+
+        <!-- TAB 4: TRANSIT LINES -->
+        <div id="tab-lines" class="tab-panel hidden space-y-4">
+          <div id="linesContainer" class="space-y-3 max-h-[580px] overflow-y-auto custom-scroll pr-1"></div>
+        </div>
+
+        <!-- TAB 5: COMMUNITY REPORTS -->
+        <div id="tab-community" class="tab-panel hidden space-y-4">
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 hc-card">
+            <h2 class="text-sm font-bold mb-1 flex items-center gap-2">
+              <i data-lucide="megaphone" class="w-4 h-4 text-emerald-600"></i> Report an Accessibility or Bus Issue
+            </h2>
+            <p class="text-xs text-slate-500 mb-3 hc-muted">Flag elevator outages, bus stop issues, overcrowding, or private contract shuttle feedback.</p>
+            <form id="reportForm" class="space-y-2.5">
+              <div>
+                <label for="repStation" class="block text-[11px] font-semibold text-slate-500 uppercase mb-1 hc-muted">Station / Stop</label>
+                <select id="repStation" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm hc-input"></select>
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label for="repType" class="block text-[11px] font-semibold text-slate-500 uppercase mb-1 hc-muted">Issue Type</label>
+                  <select id="repType" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm hc-input">
+                    <option value="Elevator / Lift">Elevator / Lift</option>
+                    <option value="Wheelchair Ramp">Wheelchair Ramp</option>
+                    <option value="Bus Shelter / Seating">Bus Shelter / Seating</option>
+                    <option value="Overcrowding / Delay">Overcrowding / Delay</option>
+                    <option value="Contract Bus Safety">Contract Bus Safety</option>
+                    <option value="Signage / Timetable">Signage / Timetable</option>
+                  </select>
+                </div>
+                <div>
+                  <label for="repSeverity" class="block text-[11px] font-semibold text-slate-500 uppercase mb-1 hc-muted">Status</label>
+                  <select id="repSeverity" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm hc-input">
+                    <option value="Needs Attention">Needs Attention</option>
+                    <option value="Out of Service">Out of Service</option>
+                    <option value="Suggestion">Suggestion</option>
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label for="repNote" class="block text-[11px] font-semibold text-slate-500 uppercase mb-1 hc-muted">Description</label>
+                <textarea id="repNote" rows="2" required placeholder="e.g., Exit B lift temporarily closed, or KSRTC bay display blank..." class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 hc-input"></textarea>
+              </div>
+              <button type="submit" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold transition flex items-center justify-center gap-1.5">
+                <i data-lucide="send" class="w-4 h-4"></i> Submit Community Report
+              </button>
+            </form>
+          </div>
+          <div id="reportsList" class="space-y-2.5"></div>
+        </div>
+      </section>
+
+      <!-- Right Persistent Google Maps Style Interactive Map -->
+      <section class="lg:col-span-7 space-y-3 lg:sticky lg:top-32">
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden hc-card relative">
+          <!-- Map Layer Bar -->
+          <div class="px-3.5 py-2.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2 text-xs font-bold">
+              <i data-lucide="satellite" class="w-4 h-4 text-emerald-600"></i>
+              <span>Hybrid Corridor &amp; Fleet Map</span>
+            </div>
+            <div class="flex flex-wrap items-center gap-1">
+              <button type="button" data-layer="metro" class="layer-toggle px-2 py-1 rounded-full text-[10px] font-semibold bg-emerald-600 text-white border border-emerald-600 transition">Metro</button>
+              <button type="button" data-layer="bmtc" class="layer-toggle px-2 py-1 rounded-full text-[10px] font-semibold bg-blue-600 text-white border border-blue-600 transition">BMTC</button>
+              <button type="button" data-layer="ksrtc" class="layer-toggle px-2 py-1 rounded-full text-[10px] font-semibold bg-orange-600 text-white border border-orange-600 transition">KSRTC</button>
+              <button type="button" data-layer="contract" class="layer-toggle px-2 py-1 rounded-full text-[10px] font-semibold bg-amber-600 text-white border border-amber-600 transition">Contract</button>
+              <button type="button" data-layer="rail" class="layer-toggle px-2 py-1 rounded-full text-[10px] font-semibold bg-cyan-700 text-white border border-cyan-700 transition">Rail</button>
+            </div>
+          </div>
+
+          <!-- Map Wrapper with Floating Google Maps Style Controls -->
+          <div class="relative">
+            <div id="map" style="height: 490px; width: 100%;"></div>
+
+            <!-- Floating Basemap Switcher -->
+            <div class="absolute top-3 right-3 z-[400] flex items-center bg-white/95 backdrop-blur rounded-xl shadow-md border border-slate-200 p-1">
+              <button id="btnMapSat" type="button" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-900 text-white transition">Satellite</button>
+              <button id="btnMapStreet" type="button" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold text-slate-700 hover:bg-slate-100 transition">Street</button>
+            </div>
+
+            <!-- Floating Follow Banner (visible when tracking a bus) -->
+            <div id="trackingBanner" class="hidden absolute bottom-3 left-3 right-3 z-[400] bg-slate-900/95 text-white rounded-xl px-3.5 py-2.5 shadow-lg flex items-center justify-between gap-2 text-xs">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="w-2.5 h-2.5 rounded-full bg-amber-400 live-dot shrink-0"></span>
+                <span id="trackingBannerText" class="truncate font-semibold">Tracking vehicle...</span>
+              </div>
+              <button id="btnStopTrack" type="button" class="px-2.5 py-1 rounded-lg bg-white/20 hover:bg-white/30 text-[11px] font-bold shrink-0">Stop</button>
+            </div>
+          </div>
+
+          <!-- Map Legend -->
+          <div class="px-3.5 py-2 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600 hc-card hc-muted">
+            <div class="flex flex-wrap items-center gap-2.5">
+              <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-emerald-600"></span> Green</span>
+              <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-purple-600"></span> Purple</span>
+              <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-yellow-500"></span> Yellow</span>
+              <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-blue-600"></span> BMTC</span>
+              <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-orange-600"></span> KSRTC</span>
+              <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-amber-600"></span> Private Contract</span>
+              <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-cyan-700"></span> Rail</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <button id="btnResetMap" type="button" class="text-[11px] font-semibold text-sky-700 hover:underline">Reset View</button>
+              <span id="tileSourceLabel">ArcGIS Satellite</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Quick KPI Row -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div class="bg-white rounded-xl border border-slate-200 p-3 hc-card">
+            <div class="text-[11px] font-medium text-slate-500 hc-muted">Active Fleet (Sim)</div>
+            <div class="text-lg font-extrabold text-emerald-700" id="statFleet">13</div>
+            <div class="text-[10px] text-slate-500 hc-muted">BMTC • KSRTC • Contract</div>
+          </div>
+          <div class="bg-white rounded-xl border border-slate-200 p-3 hc-card">
+            <div class="text-[11px] font-medium text-slate-500 hc-muted">Mapped Hubs</div>
+            <div class="text-lg font-extrabold text-slate-900 hc-card" id="statHubs">44</div>
+            <div class="text-[10px] text-emerald-600 font-medium">Peenya–Majestic</div>
+          </div>
+          <div class="bg-white rounded-xl border border-slate-200 p-3 hc-card">
+            <div class="text-[11px] font-medium text-slate-500 hc-muted">Step-Free Stops</div>
+            <div class="text-lg font-extrabold text-slate-900 hc-card" id="statAccessible">38</div>
+            <div class="text-[10px] text-emerald-600 font-medium">Wheelchair ready</div>
+          </div>
+          <div class="bg-white rounded-xl border border-slate-200 p-3 hc-card">
+            <div class="text-[11px] font-medium text-slate-500 hc-muted">Nearest Stop</div>
+            <div class="text-lg font-extrabold text-sky-600" id="statNearest">--</div>
+            <div class="text-[10px] text-slate-500 truncate hc-muted" id="statNearestName">Calculating...</div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- Station / Vehicle Detail Modal -->
+  <div id="stationModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-md w-full overflow-hidden hc-card">
+      <div id="modalContent"></div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 hidden max-w-sm bg-slate-900 text-white text-xs font-medium px-4 py-3 rounded-xl shadow-lg flex items-center gap-2">
+    <i data-lucide="info" class="w-4 h-4 text-emerald-400 shrink-0"></i>
+    <span id="toastMsg"></span>
+  </div>
+
+  <!-- Footer -->
+  <footer class="border-t border-slate-200 bg-white mt-6 py-4 px-4 text-center text-xs text-slate-500 hc-card hc-muted">
+    <div class="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
+      <span><strong>TransitMitra</strong> — Community Project Prototype (Namma BMTC + Google Maps Hybrid)</span>
+      <span>Hub coordinates grounded in BMRCL &amp; BMTC corridors • Moving bus positions &amp; private contract shuttles are simulated for demo.</span>
+    </div>
+  </footer>
+
+<script>
+  // Grounded Transit Facilities Database (Verified coordinates from Wikipedia / OSM / Mapcarta)
+  const STATIONS = [
+    {
+      id: 'madavara', name: 'Madavara (BIEC) Metro', code: 'BIET', type: 'metro',
+      lat: 13.0575, lng: 77.4731, line: 'Green Line', metroOrder: 0,
+      accessible: true, parking: true,
+      hours: '5:00 AM – 11:00 PM (Opened Nov 2024)',
+      connections: 'Bangalore International Exhibition Centre (BIEC), Tumkur Hwy buses',
+      gates: ['Gate A: BIEC & Tumkur Rd side', 'Elevated concourse & lifts']
+    },
+    {
+      id: 'chikkabidarakallu', name: 'Chikkabidarakallu Metro', code: 'JIDL', type: 'metro',
+      lat: 13.0525, lng: 77.4881, line: 'Green Line', metroOrder: 1,
+      accessible: true, parking: false,
+      hours: '5:00 AM – 11:00 PM (Opened Nov 2024)',
+      connections: 'Anchepalya, Prestige Jindal City, NH-48 buses',
+      gates: ['Main Entrance along Tumkur Road']
+    },
+    {
+      id: 'manjunathnagar', name: 'Manjunath Nagar Metro', code: 'MNJN', type: 'metro',
+      lat: 13.0500, lng: 77.4944, line: 'Green Line', metroOrder: 2,
+      accessible: true, parking: false,
+      hours: '5:00 AM – 11:00 PM (Opened Nov 2024)',
+      connections: 'Bagalkunte, NH-75 corridor BMTC & KSRTC stops',
+      gates: ['Main Entrance on Tumkur Main Road']
+    },
+    {
+      id: 'nagasandra', name: 'Nagasandra Metro', code: 'NGSA', type: 'metro',
+      lat: 13.0480, lng: 77.5000, line: 'Green Line', metroOrder: 3,
+      accessible: true, parking: true,
+      hours: '5:00 AM – 11:00 PM (Sun: 7:00 AM – 11:00 PM)',
+      connections: 'IKEA Bengaluru foot overbridge, Tumkur Rd BMTC & KSRTC pickup',
+      gates: ['Gate A: IKEA Bengaluru side', 'Gate B: MS Ramaiah Enclave', 'Gate C: Jalahalli side']
+    },
+    {
+      id: 'dasarahalli', name: 'Dasarahalli Metro', code: 'DSH', type: 'metro',
+      lat: 13.0436, lng: 77.5125, line: 'Green Line', metroOrder: 4,
+      accessible: true, parking: true,
+      hours: '5:00 AM – 11:00 PM (Sun: 7:00 AM – 11:00 PM)',
+      connections: 'T. Dasarahalli BMTC & Tumkur Main Road shuttles',
+      gates: ['Main Entrance: Elevated mezzanine with lift access']
+    },
+    {
+      id: 'jalahalli', name: 'Jalahalli Metro', code: 'JLHL', type: 'metro',
+      lat: 13.0394, lng: 77.5197, line: 'Green Line', metroOrder: 5,
+      accessible: true, parking: true,
+      hours: '5:00 AM – 11:00 PM (Sun: 7:00 AM – 11:00 PM)',
+      connections: 'Jalahalli Cross, Basaveshwara Bus Station feeder',
+      gates: ['Gate A: Jalahalli Cross side', 'Gate B: Peenya BSNL side']
+    },
+    {
+      id: 'peenya_ind', name: 'Peenya Industry Metro', code: 'PYIN', type: 'metro',
+      lat: 13.0363, lng: 77.5255, line: 'Green Line', metroOrder: 6,
+      accessible: true, parking: false,
+      hours: '5:00 AM – 11:00 PM (Sun: 7:00 AM – 11:00 PM)',
+      connections: 'Peenya Industrial Area contract shuttles, BMTC 1st Stage',
+      gates: ['Malur Byranahalli Rd exit with elevator & escalator']
+    },
+    {
+      id: 'peenya', name: 'Peenya Metro', code: 'PYNA', type: 'metro',
+      lat: 13.0331, lng: 77.5333, line: 'Green Line', metroOrder: 7,
+      accessible: true, parking: false,
+      hours: '5:15 AM – 11:15 PM (First/last train towards Silk Institute)',
+      connections: 'Future Orange Line interchange, Tumkur Rd buses',
+      gates: ['Side platform exits with lift access to mezzanine & street']
+    },
+    {
+      id: 'goraguntepalya', name: 'Goraguntepalya Metro', code: 'YPI', type: 'metro',
+      lat: 13.0283, lng: 77.5408, line: 'Green Line', metroOrder: 8,
+      accessible: true, parking: false,
+      hours: '5:00 AM – 11:00 PM (Sun: 7:00 AM – 11:00 PM)',
+      connections: 'Goraguntepalya KSRTC/BMTC Stop, Yeshwanthpur Ind. Area',
+      gates: ['Gate A: Bus Stop', 'Gate B: Bus Stop (wheelchair)', 'Gate C: Mysore Hospital', 'Gate D: Taj Yeshwanthpur', 'Gate E: RNS side']
+    },
+    {
+      id: 'yesh_metro', name: 'Yeshwanthpur Metro', code: 'YPM', type: 'metro',
+      lat: 13.0231, lng: 77.5500, line: 'Green Line', metroOrder: 9,
+      accessible: true, parking: true,
+      hours: '5:00 AM – 11:00 PM (Sun: 7:00 AM – 11:00 PM)',
+      connections: 'Yeshwanthpur Jn Railway Station, Tumkur Main Rd buses',
+      gates: ['7 Entry/Exit points (A–G), direct link towards Railway Jn']
+    },
+    {
+      id: 'sandal', name: 'Sandal Soap Factory Metro', code: 'SSF', type: 'metro',
+      lat: 13.0147, lng: 77.5540, line: 'Green Line', metroOrder: 10,
+      accessible: true, parking: false,
+      hours: '5:00 AM – 11:00 PM (Sun: 7:00 AM – 11:00 PM)',
+      connections: 'Yeshwanthpura TTMC, Orion Mall, ISKCON Temple',
+      gates: ['Direct elevated access to Chord Road & TTMC corridor']
+    },
+    {
+      id: 'mahalakshmi', name: 'Mahalakshmi Metro', code: 'MHLM', type: 'metro',
+      lat: 13.0082, lng: 77.5488, line: 'Green Line', metroOrder: 11,
+      accessible: true, parking: false,
+      hours: '5:00 AM – 11:00 PM (Sun: 7:00 AM – 11:00 PM)',
+      connections: 'Chord Rd BMTC buses, ISKCON Temple',
+      gates: ['Gate A: Srinivasa Temple', 'Gate B: KG Ground', 'Gate C: ISKCON Temple']
+    },
+    {
+      id: 'rajajinagar', name: 'Rajajinagar Metro', code: 'RJNR', type: 'metro',
+      lat: 13.0003, lng: 77.5497, line: 'Green Line', metroOrder: 12,
+      accessible: true, parking: false,
+      hours: '5:00 AM – 11:00 PM (Sun: 7:00 AM – 11:00 PM)',
+      connections: 'West of Chord Road buses, Navrang Theatre',
+      gates: ['Gate A: Tata Motors Showroom', 'Gate B: Ananya Hospital']
+    },
+    {
+      id: 'kuvempu_rd', name: 'Mahakavi Kuvempu Rd Metro', code: 'MKVR', type: 'metro',
+      lat: 12.9985, lng: 77.5570, line: 'Green Line', metroOrder: 13,
+      accessible: true, parking: false,
+      hours: '5:00 AM – 11:00 PM (Sun: 7:00 AM – 11:00 PM)',
+      connections: 'Gayatrinagar & Malleshwaram West BMTC corridor',
+      gates: ['Gates A, B & C along Mahakavi Kuvempu Road']
+    },
+    {
+      id: 'srirampura', name: 'Srirampura Metro', code: 'SRPR', type: 'metro',
+      lat: 12.9965, lng: 77.5633, line: 'Green Line', metroOrder: 14,
+      accessible: true, parking: false,
+      hours: '5:00 AM – 11:00 PM (Sun: 7:00 AM – 11:00 PM)',
+      connections: 'Ramamohanapuram, Rajajinagar & Malleshwaram buses',
+      gates: ['Gates A, B & C with lift access']
+    },
+    {
+      id: 'sampige_rd', name: 'Mantri Square Sampige Rd', code: 'SPGR', type: 'metro',
+      lat: 12.9905, lng: 77.5707, line: 'Green Line', metroOrder: 15,
+      accessible: true, parking: false,
+      hours: '5:00 AM – 11:00 PM (Sun: 7:00 AM – 11:00 PM)',
+      connections: 'Direct skywalk to Mantri Square Mall, Sampige Rd BMTC',
+      gates: ['Gate A: PNR Nagar', 'Gate B: PNR Nagar (wheelchair)', 'Gate C: Mantri Square Mall']
+    },
+    {
+      id: 'majestic', name: 'Majestic (KGWA) Interchange', code: 'KGWA', type: 'metro',
+      lat: 12.9757, lng: 77.5728, line: 'Green/Purple + KSRTC/BMTC', metroOrder: 16,
+      accessible: true, parking: true,
+      hours: '5:30 AM – 12:29 AM (Southbound) / 11:35 PM (Northbound)',
+      connections: 'Kempegowda Bus Station (BMTC & KSRTC), KSR Bengaluru Railway',
+      gates: ['Gate A/A1: KSR Railway & Terminal 2 (wheelchair)', 'Gate B: Bus Stand (wheelchair)', 'Gate C: Upparpete (wheelchair)', 'Gate D: BMTC Terminal 1']
+    },
+    {
+      id: 'chickpete', name: 'Chickpete Metro', code: 'CKPT', type: 'metro',
+      lat: 12.9668, lng: 77.5748, line: 'Green Line', metroOrder: 17,
+      accessible: true, parking: false,
+      hours: '5:00 AM – 11:00 PM (Underground station)',
+      connections: 'BVK Iyengar Rd & old city market buses',
+      gates: ['Gates A–D (Sultanpete & KR Market sides)']
+    },
+    {
+      id: 'kr_market', name: 'K.R. Market Metro', code: 'KRMT', type: 'metro',
+      lat: 12.9614, lng: 77.5746, line: 'Green Line', metroOrder: 18,
+      accessible: true, parking: false,
+      hours: '5:00 AM – 11:00 PM (Underground station)',
+      connections: 'Kalasipalya BMTC & KSRTC regional bus stand',
+      gates: ['Gate A: Kalasipalya', 'Gate B: KR Market', 'Gate C: ENT Hospital', 'Gate D: Vanivilas', 'Gate E: Bangalore Fort']
+    },
+    {
+      id: 'basaveshwara', name: 'Basaveshwara Bus Station', code: 'BBS', type: 'bus',
+      lat: 13.0449, lng: 77.5257, line: 'KSRTC Satellite & BMTC Hub', metroOrder: null,
+      accessible: true, parking: true,
+      hours: '24-hour KSRTC hub (BMTC feeder buses 5:00 AM – 10:30 PM)',
+      connections: 'Peenya Satellite Bus Terminal (Tumakuru/Hassan/Mysuru), Jalahalli Metro feeder',
+      gates: ['Level-entry KSRTC bays, waiting hall & restrooms']
+    },
+    {
+      id: 'bel_circle', name: 'BEL Circle Bus Stop', code: 'BELC', type: 'bus',
+      lat: 13.0453, lng: 77.5565, line: 'BMTC 273 & ORR Corridor', metroOrder: null,
+      accessible: false, parking: false,
+      hours: '5:00 AM – 11:00 PM (High-frequency junction)',
+      connections: 'BMTC 273 to Peenya/Majestic, Outer Ring Rd buses towards Hebbal',
+      gates: ['Roadside bus bay near BEL Road junction']
+    },
+    {
+      id: 'mathikere', name: 'Mathikere Bus Stop', code: 'MTHK', type: 'bus',
+      lat: 13.0323, lng: 77.5609, line: 'BMTC 273 Corridor', metroOrder: null,
+      accessible: false, parking: false,
+      hours: '5:30 AM – 10:30 PM',
+      connections: 'MS Ramaiah College & Yeshwanthpur feeder buses',
+      gates: ['Main road bus shelter along Mathikere Main Rd']
+    },
+    {
+      id: 'peenya_1st', name: 'Peenya 1st Stage Bus Stop', code: 'P1S', type: 'bus',
+      lat: 13.0355, lng: 77.5270, line: 'BMTC & Contract Shuttle', metroOrder: null,
+      accessible: false, parking: false,
+      hours: '4:30 AM – 11:00 PM (Frequent Tumkur Rd services)',
+      connections: '200 m walk to Peenya Industry Metro, Industrial staff pickup',
+      gates: ['Roadside shelter along Tumkur Road']
+    },
+    {
+      id: 'peenya_2nd', name: 'Peenya 2nd Stage Bus Stop', code: 'P2S', type: 'bus',
+      lat: 13.0109, lng: 77.5068, line: 'BMTC 273 / 252-F / 252-L', metroOrder: null,
+      accessible: true, parking: false,
+      hours: '4:00 AM – 10:46 PM (6+ buses/hr towards Majestic)',
+      connections: 'Direct BMTC routes to Majestic, Yeshwanthpur & industrial contract pickups',
+      gates: ['Covered bus shelter with curb ramp']
+    },
+    {
+      id: 'yesh_rail', name: 'Yeshwanthpur Railway Station', code: 'YPR', type: 'rail',
+      lat: 13.0232, lng: 77.5514, line: 'Indian Railways (SWR)', metroOrder: null,
+      accessible: true, parking: true,
+      hours: '24 hours (major regional & intercity junction)',
+      connections: 'Directly opposite Yeshwanthpur Metro Station',
+      gates: ['Platform 1 & 6 accessible entrances, lifts & parking']
+    },
+    {
+      id: 'ksr_rail', name: 'KSR Bengaluru Railway Stn', code: 'SBC', type: 'rail',
+      lat: 12.9781, lng: 77.5695, line: 'Indian Railways (SWR)', metroOrder: null,
+      accessible: true, parking: true,
+      hours: '24 hours (10 platforms, main city terminus)',
+      connections: 'Majestic Metro & Kempegowda Bus Station via skywalk',
+      gates: ['Main entrance, Platform 10 Metro foot overbridge & lifts']
+    }
+    ,
+    {
+      id: 'rv_road', name: 'Rashtreeya Vidyalaya Rd', code: 'RVRD', type: 'metro',
+      lat: 12.9215, lng: 77.5804, line: 'Green & Yellow Lines', metroOrder: 19, metroLine: 'green',
+      accessible: true, parking: false,
+      hours: '5:00 AM – 11:00 PM',
+      connections: 'Interchange for Yellow Line towards Electronic City & Bommasandra',
+      gates: ['Gates A, B & C (Jayanagar 5th, 7th & 8th Block sides)']
+    },
+    {
+      id: 'silk_inst', name: 'Silk Institute Metro', code: 'SLKI', type: 'metro',
+      lat: 12.8619, lng: 77.5300, line: 'Green Line', metroOrder: 20, metroLine: 'green',
+      accessible: true, parking: true,
+      hours: '5:00 AM – 11:00 PM (Southern Terminus)',
+      connections: 'Kanakapura Road, NICE Road junction, NH-948 buses',
+      gates: ['Gate A: Judicial Layout', 'Gate B: Jyothi Farm']
+    },
+    {
+      id: 'challaghatta', name: 'Challaghatta Metro', code: 'CLGA', type: 'metro',
+      lat: 12.8974, lng: 77.4612, line: 'Purple Line', metroOrder: 0, metroLine: 'purple',
+      accessible: true, parking: true,
+      hours: '5:00 AM – 11:00 PM (Western Terminus)',
+      connections: 'Mysuru Road BMTC/KSRTC buses & shuttles to Kumbalgodu, Wonderla & Bidadi',
+      gates: ['Gate A: Mysore Road side', 'Gate B: Challaghatta side']
+    },
+    {
+      id: 'kengeri', name: 'Kengeri Metro', code: 'KGIT', type: 'metro',
+      lat: 12.9080, lng: 77.4765, line: 'Purple Line', metroOrder: 1, metroLine: 'purple',
+      accessible: true, parking: true,
+      hours: '5:00 AM – 11:00 PM',
+      connections: 'Kengeri Satellite Town, BMTC & Bidadi corridor buses',
+      gates: ['Gate A: Challaghatta side', 'Gate B: Kengeri Police Station side']
+    },
+    {
+      id: 'mysuru_rd', name: 'Mysuru Road Metro', code: 'MYRD', type: 'metro',
+      lat: 12.9465, lng: 77.5298, line: 'Purple Line', metroOrder: 2, metroLine: 'purple',
+      accessible: true, parking: true,
+      hours: '5:00 AM – 11:00 PM',
+      connections: 'Mysuru Road Satellite Bus Stand, Outer Ring Road buses',
+      gates: ['Gates A–D (Nayandahalli & BHEL sides, wheelchair lifts)']
+    },
+    {
+      id: 'vijayanagar', name: 'Vijayanagar Metro', code: 'VJNR', type: 'metro',
+      lat: 12.9708, lng: 77.5373, line: 'Purple Line', metroOrder: 3, metroLine: 'purple',
+      accessible: true, parking: false,
+      hours: '5:00 AM – 11:00 PM',
+      connections: 'Vijayanagar TTMC & Chord Road BMTC buses',
+      gates: ['Gate A: Post Office', 'Gate B: Hosahalli', 'Gate C: Adishwar side']
+    },
+    {
+      id: 'mg_road', name: 'M.G. Road Metro', code: 'MGRD', type: 'metro',
+      lat: 12.9756, lng: 77.6069, line: 'Purple Line', metroOrder: 5, metroLine: 'purple',
+      accessible: true, parking: false,
+      hours: '5:00 AM – 11:00 PM',
+      connections: 'Brigade Road, Church Street & CBD BMTC routes',
+      gates: ['Gates A–D (Kumble Circle, Kamaraj Rd, Brigade Rd, Church St)']
+    },
+    {
+      id: 'indiranagar', name: 'Indiranagar Metro', code: 'IDN', type: 'metro',
+      lat: 12.9786, lng: 77.6389, line: 'Purple Line', metroOrder: 6, metroLine: 'purple',
+      accessible: true, parking: true,
+      hours: '5:00 AM – 11:00 PM',
+      connections: 'CMH Road, 100 Feet Road & ESI Hospital buses',
+      gates: ['Gate A: Raghavendra Mutt', 'Gates B & C: ESI Hospital (wheelchair lifts)']
+    },
+    {
+      id: 'baiyappanahalli', name: 'Baiyappanahalli Metro', code: 'BYPH', type: 'metro',
+      lat: 12.9908, lng: 77.6525, line: 'Purple Line', metroOrder: 7, metroLine: 'purple',
+      accessible: true, parking: true,
+      hours: '5:00 AM – 11:00 PM',
+      connections: 'Baiyappanahalli Railway Station, Old Madras Rd buses',
+      gates: ['Gate A: Old Madras Rd', 'Gate B: Railway Stn', 'Gate C: Ramamurthy Nagar']
+    },
+    {
+      id: 'whitefield', name: 'Whitefield (Kadugodi)', code: 'WFDK', type: 'metro',
+      lat: 12.9951, lng: 77.7578, line: 'Purple Line', metroOrder: 8, metroLine: 'purple',
+      accessible: true, parking: true,
+      hours: '5:00 AM – 11:00 PM (Eastern Terminus)',
+      connections: 'Whitefield Railway Station & Kadugodi BMTC Terminus',
+      gates: ['Gate A: Traffic Police Stn', 'Gate B: Whitefield Railway Stn']
+    },
+    {
+      id: 'silk_board', name: 'Central Silk Board Metro', code: 'CSB', type: 'metro',
+      lat: 12.9165, lng: 77.6206, line: 'Yellow Line', metroOrder: 1, metroLine: 'yellow',
+      accessible: true, parking: false,
+      hours: '5:00 AM – 11:00 PM',
+      connections: 'Outer Ring Road buses & upcoming Blue Line interchange',
+      gates: ['Gates A, B & C (all wheelchair accessible)']
+    },
+    {
+      id: 'electronic_city', name: 'Electronic City Metro', code: 'ELCT', type: 'metro',
+      lat: 12.8452, lng: 77.6602, line: 'Yellow Line', metroOrder: 2, metroLine: 'yellow',
+      accessible: true, parking: true,
+      hours: '5:00 AM – 11:00 PM',
+      connections: 'IT Hub shuttles, Hosur Road BMTC & KSRTC buses',
+      gates: ['Elevated exits on Hosur Road service lanes']
+    },
+    {
+      id: 'bommasandra', name: 'Bommasandra Metro', code: 'BMMS', type: 'metro',
+      lat: 12.8169, lng: 77.6760, line: 'Yellow Line', metroOrder: 3, metroLine: 'yellow',
+      accessible: true, parking: true,
+      hours: '5:00 AM – 11:00 PM (Southern Terminus)',
+      connections: 'Bommasandra Industrial Area & Hosur corridor buses',
+      gates: ['Main concourse access along Hosur Road']
+    },
+    {
+      id: 'kumbalgodu', name: 'Kumbalgodu Bus Stop', code: 'KMBG', type: 'bus',
+      lat: 12.8763, lng: 77.4410, line: 'BMTC / KSRTC Mysuru Rd', metroOrder: null,
+      accessible: false, parking: false,
+      hours: '24-hour highway corridor (BMTC 5:00 AM – 10:30 PM)',
+      connections: 'Feeder link from Challaghatta Metro to Bidadi & Wonderla',
+      gates: ['NH-275 Mysuru Road highway stops']
+    },
+    {
+      id: 'hejjala', name: 'Hejjala Railway Station', code: 'HJL', type: 'rail',
+      lat: 12.8489, lng: 77.4188, line: 'Bengaluru–Mysuru Rail (SWR)', metroOrder: null,
+      accessible: false, parking: false,
+      hours: 'MEMU / Passenger trains (KSR Bengaluru ↔ Mysuru)',
+      connections: 'Wonderla Road & Bidadi nearby villages',
+      gates: ['Station platform road access']
+    },
+    {
+      id: 'wonderla', name: 'Wonderla / Bidadi Ind. Area', code: 'WNDR', type: 'bus',
+      lat: 12.8339, lng: 77.4009, line: 'BMTC / Contract Shuttle', metroOrder: null,
+      accessible: true, parking: true,
+      hours: 'Daily bus & industrial shuttle corridor',
+      connections: 'Wonderla Gate, Bidadi 1st/2nd Phase industrial plants',
+      gates: ['Main highway & amusement park shuttle bay']
+    },
+    {
+      id: 'bidadi', name: 'Bidadi Town & Railway Stn', code: 'BID', type: 'rail',
+      lat: 12.7940, lng: 77.3933, line: 'SWR Rail • KSRTC • BMTC', metroOrder: null,
+      accessible: true, parking: true,
+      hours: '24-hour NH-275 & Bengaluru–Mysuru rail corridor',
+      connections: 'KSRTC buses to Majestic/Ramanagara, Bidadi industrial shuttles',
+      gates: ['Highway bus stop & Bidadi railway platforms']
+    },
+    {
+      id: 'ramanagara', name: 'Ramanagara Bus & Rail Hub', code: 'RMGM', type: 'rail',
+      lat: 12.7209, lng: 77.2791, line: 'SWR Rail • KSRTC Express', metroOrder: null,
+      accessible: true, parking: true,
+      hours: '24-hour regional hub (50 km from Bengaluru)',
+      connections: 'KSRTC Mysuru express buses & MEMU trains via Bidadi',
+      gates: ['Town bus stand & Ramanagara railway station']
+    }
+  ];
+
+  // Live Fleet Simulation Dataset (BMTC, KSRTC, Private Contract Buses, Metro)
+  // Coordinates strictly follow verified station waypoints on the Peenya–Majestic corridor.
+  const CORRIDOR_PATHS = {
+    green: [
+      [13.0575, 77.4731], [13.0525, 77.4881], [13.0500, 77.4944], [13.0480, 77.5000],
+      [13.0436, 77.5125], [13.0394, 77.5197], [13.0363, 77.5255], [13.0331, 77.5333],
+      [13.0283, 77.5408], [13.0231, 77.5500], [13.0147, 77.5540], [13.0082, 77.5488],
+      [13.0003, 77.5497], [12.9985, 77.5570], [12.9965, 77.5633], [12.9905, 77.5707],
+      [12.9757, 77.5728], [12.9668, 77.5748], [12.9614, 77.5746], [12.9215, 77.5804],
+      [12.8619, 77.5300]
+    ],
+    purple: [
+      [12.8974, 77.4612], [12.9080, 77.4765], [12.9465, 77.5298], [12.9708, 77.5373],
+      [12.9757, 77.5728], [12.9756, 77.6069], [12.9786, 77.6389], [12.9908, 77.6525],
+      [12.9951, 77.7578]
+    ],
+    yellow: [
+      [12.9215, 77.5804], [12.9165, 77.6206], [12.8452, 77.6602], [12.8169, 77.6760]
+    ],
+    bidadi_ksrtc: [
+      [12.9757, 77.5728], [12.9465, 77.5298], [12.9080, 77.4765], [12.8974, 77.4612],
+      [12.8763, 77.4410], [12.8339, 77.4009], [12.7940, 77.3933], [12.7209, 77.2791]
+    ],
+    bidadi_shuttle: [
+      [12.8974, 77.4612], [12.8763, 77.4410], [12.8489, 77.4188],
+      [12.8339, 77.4009], [12.7940, 77.3933]
+    ],
+    bmtc273: [
+      [13.0109, 77.5068], [13.0363, 77.5255], [13.0394, 77.5197],
+      [13.0453, 77.5565], [13.0323, 77.5609], [13.0231, 77.5500],
+      [12.9905, 77.5707], [12.9757, 77.5728]
+    ],
+    bmtc252l: [
+      [13.0109, 77.5068], [13.0355, 77.5270], [13.0331, 77.5333],
+      [13.0283, 77.5408], [13.0232, 77.5514]
+    ],
+    ksrtc_sat: [
+      [13.0449, 77.5257], [13.0363, 77.5255], [13.0331, 77.5333],
+      [13.0283, 77.5408], [13.0231, 77.5500], [12.9905, 77.5707], [12.9757, 77.5728]
+    ],
+    ksrtc_tum: [
+      [12.9757, 77.5728], [12.9905, 77.5707], [13.0231, 77.5500],
+      [13.0283, 77.5408], [13.0331, 77.5333], [13.0449, 77.5257],
+      [13.0480, 77.5000], [13.0575, 77.4731]
+    ],
+    contract_ind: [
+      [13.0575, 77.4731], [13.0480, 77.5000], [13.0394, 77.5197],
+      [13.0363, 77.5255], [13.0355, 77.5270], [13.0109, 77.5068]
+    ],
+    contract_tech: [
+      [13.0363, 77.5255], [13.0331, 77.5333], [13.0283, 77.5408],
+      [13.0232, 77.5514], [13.0147, 77.5540]
+    ]
+  };
+
+  let LIVE_VEHICLES = [
+    {
+      id: 'bmtc_273_1', operator: 'bmtc', label: '273', reg: 'KA-57-F-2418',
+      title: 'BMTC Route 273', serviceType: 'Ordinary / Low-Floor',
+      dest: 'Majestic (KBS)', path: CORRIDOR_PATHS.bmtc273,
+      progress: 0.18, dir: 1, speedKmh: 24, occupancy: 'Moderate',
+      accessible: true, etaMin: 6, nextStop: 'Jalahalli Cross'
+    },
+    {
+      id: 'bmtc_252f_1', operator: 'bmtc', label: '252-F', reg: 'KA-01-FA-1109',
+      title: 'BMTC Route 252-F', serviceType: 'Electric (EV) Non-AC',
+      dest: 'Peenya 2nd Stage', path: CORRIDOR_PATHS.bmtc273,
+      progress: 0.72, dir: -1, speedKmh: 28, occupancy: 'Low',
+      accessible: true, etaMin: 4, nextStop: 'Goraguntepalya'
+    },
+    {
+      id: 'bmtc_252l_1', operator: 'bmtc', label: '252-L', reg: 'KA-57-F-4082',
+      title: 'BMTC Route 252-L', serviceType: 'Ordinary Service',
+      dest: 'Yeshwanthpur Jn', path: CORRIDOR_PATHS.bmtc252l,
+      progress: 0.42, dir: 1, speedKmh: 21, occupancy: 'Crowded',
+      accessible: false, etaMin: 5, nextStop: 'Goraguntepalya'
+    },
+    {
+      id: 'ksrtc_air_1', operator: 'ksrtc', label: 'KSRTC', reg: 'KA-57-F-3904',
+      title: 'KSRTC Airavat Club Class', serviceType: 'AC Multi-Axle Intercity',
+      dest: 'Mysuru (via Majestic)', path: CORRIDOR_PATHS.ksrtc_sat,
+      progress: 0.15, dir: 1, speedKmh: 38, occupancy: 'Moderate',
+      accessible: false, etaMin: 3, nextStop: 'Peenya Industry'
+    },
+    {
+      id: 'ksrtc_sar_1', operator: 'ksrtc', label: 'KSRTC', reg: 'KA-06-F-1827',
+      title: 'KSRTC Karnataka Sarige', serviceType: 'Regional Intercity',
+      dest: 'Tumakuru (via Nagasandra)', path: CORRIDOR_PATHS.ksrtc_tum,
+      progress: 0.56, dir: 1, speedKmh: 34, occupancy: 'Low',
+      accessible: false, etaMin: 7, nextStop: 'Basaveshwara Terminal'
+    },
+    {
+      id: 'con_ind_1', operator: 'contract', label: 'PVT-01', reg: 'KA-04-AD-7721',
+      title: 'Peenya Industrial Express', serviceType: 'Private Contract Shuttle',
+      dest: 'Peenya 2nd Stage Gate', path: CORRIDOR_PATHS.contract_ind,
+      progress: 0.35, dir: 1, speedKmh: 26, occupancy: 'Moderate',
+      accessible: false, etaMin: 4, nextStop: 'Peenya 1st Stage'
+    },
+    {
+      id: 'con_tech_1', operator: 'contract', label: 'PVT-02', reg: 'KA-02-AJ-5510',
+      title: 'Tumkur Rd Commuter Charter', serviceType: 'Private Contract AC Coach',
+      dest: 'Sandal Soap / TTMC', path: CORRIDOR_PATHS.contract_tech,
+      progress: 0.60, dir: -1, speedKmh: 29, occupancy: 'Low',
+      accessible: false, etaMin: 5, nextStop: 'Peenya Metro'
+    },
+    {
+      id: 'metro_gl_1', operator: 'metro', label: 'GL-1', reg: 'BMRCL-G104',
+      title: 'Namma Metro Green Line', serviceType: 'Southbound Train',
+      dest: 'Silk Institute', path: CORRIDOR_PATHS.green,
+      progress: 0.32, dir: 1, speedKmh: 46, occupancy: 'Moderate',
+      accessible: true, etaMin: 2, nextStop: 'Peenya Metro'
+    },
+    {
+      id: 'metro_gl_2', operator: 'metro', label: 'GL-2', reg: 'BMRCL-G118',
+      title: 'Namma Metro Green Line', serviceType: 'Northbound Train',
+      dest: 'Madavara', path: CORRIDOR_PATHS.green,
+      progress: 0.78, dir: -1, speedKmh: 48, occupancy: 'Low',
+      accessible: true, etaMin: 3, nextStop: 'Yeshwanthpur'
+    },
+    {
+      id: 'metro_pl_1', operator: 'metro', label: 'PL-1', reg: 'BMRCL-P204',
+      title: 'Namma Metro Purple Line', serviceType: 'East–West Train',
+      dest: 'Whitefield (Kadugodi)', path: CORRIDOR_PATHS.purple,
+      progress: 0.38, dir: 1, speedKmh: 52, occupancy: 'Moderate',
+      accessible: true, etaMin: 3, nextStop: 'Majestic (KGWA)'
+    },
+    {
+      id: 'metro_yl_1', operator: 'metro', label: 'YL-1', reg: 'BMRCL-Y301',
+      title: 'Namma Metro Yellow Line', serviceType: 'IT Corridor Train',
+      dest: 'Bommasandra', path: CORRIDOR_PATHS.yellow,
+      progress: 0.45, dir: 1, speedKmh: 49, occupancy: 'Moderate',
+      accessible: true, etaMin: 4, nextStop: 'Central Silk Board'
+    },
+    {
+      id: 'ksrtc_bid_1', operator: 'ksrtc', label: 'BID-EXP', reg: 'KA-42-F-2291',
+      title: 'KSRTC Bidadi–Ramanagara Exp', serviceType: 'Mysuru Rd Intercity',
+      dest: 'Ramanagara (via Bidadi)', path: CORRIDOR_PATHS.bidadi_ksrtc,
+      progress: 0.35, dir: 1, speedKmh: 42, occupancy: 'Moderate',
+      accessible: false, etaMin: 8, nextStop: 'Kumbalgodu'
+    },
+    {
+      id: 'con_bid_1', operator: 'contract', label: 'BID-PVT', reg: 'KA-42-A-9042',
+      title: 'Bidadi Industrial Shuttle', serviceType: 'Private Contract Coach',
+      dest: 'Bidadi Industrial Area', path: CORRIDOR_PATHS.bidadi_shuttle,
+      progress: 0.50, dir: 1, speedKmh: 36, occupancy: 'Low',
+      accessible: false, etaMin: 6, nextStop: 'Wonderla / Bidadi Ind.'
+    }
+  ];
+
+  // Grounded Transit Lines Info
+  const TRANSIT_LINES = [
+    {
+      id: 'green_line', mode: 'metro', badge: 'Green Line',
+      color: 'bg-emerald-600', border: 'border-emerald-200', bgLight: 'bg-emerald-50',
+      title: 'Namma Metro — Green Line (North Corridor)',
+      span: 'Nagasandra ↔ Majestic (onwards to Silk Institute)',
+      hours: '5:00/5:15 AM – 11:15 PM (Sun: 7:00 AM – 11:00 PM)',
+      freq: '5–8 min peak • 8–11 min off-peak',
+      fare: '₹50 token / ₹48 smart card (Peenya → Majestic, 9.7 km)',
+      stops: ['Nagasandra', 'Dasarahalli', 'Jalahalli', 'Peenya Industry', 'Peenya', 'Goraguntepalya', 'Yeshwanthpur', 'Sandal Soap Factory', 'Mahalakshmi', 'Rajajinagar', 'Majestic (KGWA)']
+    },
+    {
+      id: 'bmtc_273', mode: 'bmtc', badge: 'BMTC 273',
+      color: 'bg-blue-600', border: 'border-blue-200', bgLight: 'bg-blue-50',
+      title: 'BMTC Route 273 — Peenya 2nd Stage to Majestic',
+      span: 'Peenya 2nd Stage ↔ Kempegowda Bus Station (33 stops)',
+      hours: '06:25 AM – 10:15 PM daily',
+      freq: 'Every 10–40 min',
+      fare: '~₹22 average fare (15 km corridor)',
+      stops: ['Peenya 2nd Stage', 'NTTF Peenya', 'TVS Cross', 'Jalahalli Cross', 'HMT', 'BEL Circle', 'MS Ramaiah', 'Yeshwanthpur', 'Malleshwaram', 'Majestic']
+    },
+    {
+      id: 'bmtc_252f', mode: 'bmtc', badge: 'BMTC 252-F',
+      color: 'bg-blue-600', border: 'border-blue-200', bgLight: 'bg-blue-50',
+      title: 'BMTC 252-F Corridor — Peenya 2nd Stage ↔ Majestic',
+      span: 'Direct high-frequency commuter service',
+      hours: '4:00 AM – 10:46 PM',
+      freq: '6+ buses/hour (avg 51 min, fastest ~26–28 min)',
+      fare: '~₹22 average fare',
+      stops: ['Peenya 2nd Stage', 'Peenya Industrial Area', 'Goraguntepalya', 'Yeshwanthpur Corridor', 'Majestic (KBS)']
+    },
+    {
+      id: 'bmtc_252l', mode: 'bmtc', badge: 'BMTC 252-L',
+      color: 'bg-indigo-600', border: 'border-indigo-200', bgLight: 'bg-indigo-50',
+      title: 'BMTC 252-L — Peenya 2nd Stage ↔ Yeshwanthpur',
+      span: 'Peenya 2nd Stage → RMC Yard / Yeshwanthpur Station',
+      hours: '5:00 AM – 10:00 PM',
+      freq: '4+ buses/hour (avg 29 min, fastest ~15–21 min)',
+      fare: '~₹20 average fare (9 km bus route)',
+      stops: ['Peenya 2nd Stage', 'Peenya 1st Stage', 'Goraguntepalya', 'RMC Yard / Yeshwanthpur']
+    },
+    {
+      id: 'ksrtc_corridor', mode: 'ksrtc', badge: 'KSRTC',
+      color: 'bg-orange-600', border: 'border-orange-200', bgLight: 'bg-orange-50',
+      title: 'KSRTC Satellite & Intercity Services',
+      span: 'Basaveshwara Bus Station (Peenya) ↔ Mysuru / Tumakuru / Hassan',
+      hours: '24-hour hub departures (Airavat, Rajahamsa, Karnataka Sarige)',
+      freq: 'Continuous intercity departures',
+      fare: 'Distance-based intercity fares (KSRTC portal)',
+      stops: ['Basaveshwara Bus Station', 'Peenya Industry', 'Goraguntepalya', 'Yeshwanthpur', 'Majestic (KBS)']
+    },
+    {
+      id: 'purple_line', mode: 'metro', badge: 'Purple Line',
+      color: 'bg-purple-600', border: 'border-purple-200', bgLight: 'bg-purple-50',
+      title: 'Namma Metro — Purple Line (Challaghatta ↔ Whitefield)',
+      span: 'West–East trunk line connecting Kengeri, CBD & Whitefield',
+      hours: '5:00 AM – 11:00 PM daily',
+      freq: '5–10 min peak',
+      fare: 'Distance-based BMRCL fare (up to ₹60)',
+      stops: ['Challaghatta', 'Kengeri', 'Mysuru Road', 'Vijayanagar', 'Majestic (Interchange)', 'M.G. Road', 'Indiranagar', 'Baiyappanahalli', 'Whitefield (Kadugodi)']
+    },
+    {
+      id: 'yellow_line', mode: 'metro', badge: 'Yellow Line',
+      color: 'bg-amber-500', border: 'border-amber-200', bgLight: 'bg-amber-50',
+      title: 'Namma Metro — Yellow Line (RV Road ↔ Bommasandra)',
+      span: 'South IT corridor via Central Silk Board & Electronic City',
+      hours: '5:00 AM – 11:00 PM daily',
+      freq: 'Interchange at RV Road from Green Line',
+      fare: 'Distance-based BMRCL fare',
+      stops: ['RV Road (Green Interchange)', 'Central Silk Board', 'Electronic City', 'Bommasandra']
+    },
+    {
+      id: 'bidadi_corridor', mode: 'ksrtc', badge: 'Bidadi / NH-275',
+      color: 'bg-orange-600', border: 'border-orange-200', bgLight: 'bg-orange-50',
+      title: 'Bengaluru ↔ Bidadi & Ramanagara Corridor',
+      span: 'Metro to Challaghatta + KSRTC / BMTC / SWR Rail to Bidadi',
+      hours: '24-hour highway buses & daily MEMU rail',
+      freq: 'Frequent express buses & passenger trains',
+      fare: 'Economical bus/rail regional fares',
+      stops: ['Majestic', 'Mysuru Road', 'Kengeri', 'Challaghatta Metro', 'Kumbalgodu', 'Hejjala', 'Wonderla / Bidadi Ind.', 'Bidadi', 'Ramanagara']
+    },
+    {
+      id: 'contract_corridor', mode: 'contract', badge: 'Private Contract',
+      color: 'bg-amber-600', border: 'border-amber-200', bgLight: 'bg-amber-50',
+      title: 'Private Contract & Industrial Shuttles (Simulated)',
+      span: 'Peenya Industrial Area ↔ Nagasandra / Yeshwanthpur / TTMC',
+      hours: 'Shift timings (approx. 6:30 AM – 9:30 PM)',
+      freq: 'Scheduled employee & commuter passes',
+      fare: 'Pass / contract carriage basis',
+      stops: ['Nagasandra', 'Jalahalli Cross', 'Peenya Industry', 'Peenya 1st & 2nd Stage', 'Yeshwanthpur TTMC']
+    }
+  ];
+
+  // State
+  let activeTab = 'live';
+  let activeOp = 'all';
+  let activePref = 'all';
+  let activeFacilityFilter = 'all';
+  let userLoc = { lat: 13.0331, lng: 77.5333, label: 'Peenya Metro Area' };
+  let activeLayers = { metro: true, bmtc: true, ksrtc: true, contract: true, rail: true };
+  let simRunning = true;
+  let simTimer = null;
+  let trackedVehicleId = null;
+  let basemapMode = 'satellite';
+  let lang = 'en';
+
+  const I18N = {
+    en: {
+      toggleBtn: 'ಕನ್ನಡ',
+      subtitle: 'Metro • BMTC • KSRTC • Private Contract Buses',
+      tabs: { live: 'Live Vehicles', planner: 'Plan Route', nearby: 'Nearby Stops', lines: 'Transit Lines', community: 'Reports' },
+      saveRoute: 'Save Route',
+      prefs: { all: 'All', fastest: 'Fastest', cheapest: 'Cheapest', accessible: 'Step-Free' },
+      liveSearch: 'Search route no., vehicle ID, or stop (e.g. KSRTC, 273, Contract)...',
+      nearbySearch: 'Search station, KSRTC terminal, or bus stop...'
+    },
+    kn: {
+      toggleBtn: 'EN',
+      subtitle: 'ಮೆಟ್ರೋ • ಬಿಎಂಟಿಸಿ • ಕೆಎಸ್‌ಆರ್‌ಟಿಸಿ • ಖಾಸಗಿ ಬಸ್‌ಗಳು',
+      tabs: { live: 'ಲೈವ್ ವಾಹನಗಳು', planner: 'ಮಾರ್ಗ ಯೋಜನೆ', nearby: 'ಹತ್ತಿರದ ನಿಲ್ದಾಣ', lines: 'ಸಾರಿಗೆ ಮಾರ್ಗ', community: 'ವರದಿಗಳು' },
+      saveRoute: 'ಮಾರ್ಗ ಉಳಿಸಿ',
+      prefs: { all: 'ಎಲ್ಲಾ', fastest: 'ವೇಗ', cheapest: 'ಅಗ್ಗ', accessible: 'ಸುಲಭ ಪ್ರವೇಶ' },
+      liveSearch: 'ಮಾರ್ಗ ಸಂಖ್ಯೆ ಅಥವಾ ನಿಲ್ದಾಣ ಹುಡುಕಿ (KSRTC, 273)...',
+      nearbySearch: 'ನಿಲ್ದಾಣ, ಕೆಎಸ್‌ಆರ್‌ಟಿಸಿ ಅಥವಾ ಬಸ್ ಸ್ಟಾಪ್ ಹುಡುಕಿ...'
+    }
+  };
+
+  function announce(msg) {
+    const el = document.getElementById('srAnnouncer');
+    if (el) {
+      el.textContent = '';
+      setTimeout(() => { el.textContent = msg; }, 40);
+    }
+  }
+
+  function applyLanguage(nextLang) {
+    lang = nextLang;
+    const t = I18N[lang];
+    document.documentElement.lang = lang;
+    const btn = document.getElementById('btnLang');
+    if (btn) btn.textContent = t.toggleBtn;
+    const sub = document.querySelector('header p');
+    if (sub) sub.textContent = t.subtitle;
+    const saveBtn = document.getElementById('btnSaveRoute');
+    if (saveBtn) saveBtn.innerHTML = `<i data-lucide="bookmark" class="w-3 h-3"></i> ${t.saveRoute}`;
+    document.getElementById('liveSearch').placeholder = t.liveSearch;
+    document.getElementById('nearbySearch').placeholder = t.nearbySearch;
+    document.querySelectorAll('.pref-btn').forEach(b => {
+      if (t.prefs[b.dataset.pref]) b.textContent = t.prefs[b.dataset.pref];
+    });
+    document.querySelectorAll('.nav-tab').forEach(b => {
+      const key = b.dataset.tab;
+      if (!t.tabs[key]) return;
+      const badge = b.querySelector('span[id$="Badge"]');
+      const badgeHtml = badge ? badge.outerHTML : '';
+      const prefix = key === 'live' ? '<span class="w-2 h-2 rounded-full bg-rose-500 live-dot"></span> ' : '';
+      b.innerHTML = `${prefix}${t.tabs[key]} ${badgeHtml}`;
+    });
+    renderReports();
+    lucide.createIcons();
+    announce(lang === 'kn' ? 'Kannada language enabled' : 'English language enabled');
+  }
+
+  let map, satLayer, labelLayer, streetLayer, markersGroup, routeLayer, metroTrackLayer, userMarker;
+  const roadCache = {};
+
+  async function fetchRoadGeometry(waypoints) {
+    if (!waypoints || waypoints.length < 2) return waypoints;
+    const key = waypoints.map(p => `${p[0].toFixed(4)},${p[1].toFixed(4)}`).join('|');
+    if (roadCache[key]) return roadCache[key];
+    try {
+      const coordStr = waypoints.map(p => `${p[1]},${p[0]}`).join(';');
+      const res = await fetch(`https://router.project-osrm.org/route/v1/driving/${coordStr}?overview=full&geometries=geojson`);
+      if (!res.ok) return waypoints;
+      const data = await res.json();
+      if (data && data.routes && data.routes[0] && data.routes[0].geometry && data.routes[0].geometry.coordinates) {
+        const latLngs = data.routes[0].geometry.coordinates.map(c => [c[1], c[0]]);
+        roadCache[key] = latLngs;
+        return latLngs;
+      }
+    } catch (e) {}
+    return waypoints;
+  }
+
+  async function hydrateBusRoadPaths() {
+    const keys = ['bmtc273', 'bmtc252l', 'ksrtc_sat', 'ksrtc_tum', 'contract_ind', 'contract_tech', 'bidadi_ksrtc', 'bidadi_shuttle'];
+    await Promise.all(keys.map(async (k) => {
+      const snapped = await fetchRoadGeometry(CORRIDOR_PATHS[k]);
+      if (snapped && snapped.length > CORRIDOR_PATHS[k].length) {
+        CORRIDOR_PATHS[k] = snapped;
+        LIVE_VEHICLES.forEach(v => {
+          if (k === 'bmtc273' && (v.id === 'bmtc_273_1' || v.id === 'bmtc_252f_1')) v.path = snapped;
+          if (k === 'bmtc252l' && v.id === 'bmtc_252l_1') v.path = snapped;
+          if (k === 'ksrtc_sat' && v.id === 'ksrtc_air_1') v.path = snapped;
+          if (k === 'ksrtc_tum' && v.id === 'ksrtc_sar_1') v.path = snapped;
+          if (k === 'contract_ind' && v.id === 'con_ind_1') v.path = snapped;
+          if (k === 'contract_tech' && v.id === 'con_tech_1') v.path = snapped;
+          if (k === 'bidadi_ksrtc' && v.id === 'ksrtc_bid_1') v.path = snapped;
+          if (k === 'bidadi_shuttle' && v.id === 'con_bid_1') v.path = snapped;
+        });
+      }
+    }));
+    updateBusMarkers();
+  }
+  const busMarkers = {};
+
+  // Community Reports (localStorage safe)
+  const DEFAULT_REPORTS = [
+    {
+      id: 'r1',
+      stationId: 'basaveshwara',
+      stationName: 'Basaveshwara Bus Station',
+      type: 'Signage / Timetable',
+      severity: 'Suggestion',
+      note: 'Adding live KSRTC bay numbers inside the feeder metro walkway would speed up transfers.',
+      date: 'Dec 29, 2026'
+    },
+    {
+      id: 'r2',
+      stationId: 'peenya_1st',
+      stationName: 'Peenya 1st Stage Bus Stop',
+      type: 'Bus Shelter / Seating',
+      severity: 'Needs Attention',
+      note: 'Peak-hour commuters and contract shuttle riders need wider seating and brighter LED lighting.',
+      date: 'Dec 30, 2026'
+    }
+  ];
+
+  function loadReports() {
+    try {
+      const saved = localStorage.getItem('transitmitra_reports');
+      if (saved) return JSON.parse(saved);
+    } catch (e) {}
+    return [...DEFAULT_REPORTS];
+  }
+  function saveReports(list) {
+    try {
+      localStorage.setItem('transitmitra_reports', JSON.stringify(list));
+    } catch (e) {}
+  }
+  let reports = loadReports();
+
+  const DEFAULT_SAVED_ROUTES = [
+    { from: 'peenya', to: 'majestic' },
+    { from: 'challaghatta', to: 'bidadi' }
+  ];
+  function loadSavedRoutes() {
+    try {
+      const saved = localStorage.getItem('transitmitra_saved_routes');
+      if (saved) return JSON.parse(saved);
+    } catch (e) {}
+    return [...DEFAULT_SAVED_ROUTES];
+  }
+  function saveSavedRoutes(list) {
+    try {
+      localStorage.setItem('transitmitra_saved_routes', JSON.stringify(list));
+    } catch (e) {}
+  }
+  let savedRoutes = loadSavedRoutes();
+
+  function renderSavedRoutes() {
+    const bar = document.getElementById('savedRoutesBar');
+    if (!bar) return;
+    if (!savedRoutes.length) {
+      bar.innerHTML = '';
+      return;
+    }
+    bar.innerHTML = savedRoutes.map((r, i) => {
+      const o = getStation(r.from);
+      const d = getStation(r.to);
+      if (!o || !d) return '';
+      const shortO = o.name.split(' ')[0];
+      const shortD = d.name.split(' ')[0];
+      return `
+        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-slate-100 text-slate-700 border border-slate-200 hc-input">
+          <button type="button" onclick="loadSavedRoute('${r.from}','${r.to}')" class="hover:text-emerald-700 font-semibold">${shortO} → ${shortD}</button>
+          <button type="button" onclick="removeSavedRoute(${i})" title="Remove saved route" class="text-slate-400 hover:text-rose-600 font-bold ml-0.5">×</button>
+        </span>
+      `;
+    }).join('');
+  }
+
+  window.loadSavedRoute = function (fromId, toId) {
+    document.getElementById('originSelect').value = fromId;
+    document.getElementById('destSelect').value = toId;
+    renderPlanner();
+    showToast('Loaded saved route');
+  };
+
+  window.removeSavedRoute = function (idx) {
+    savedRoutes.splice(idx, 1);
+    saveSavedRoutes(savedRoutes);
+    renderSavedRoutes();
+    showToast('Removed saved route');
+  };
+
+  // Helpers
+  function haversineKm(lat1, lon1, lat2, lon2) {
+    const R = 6371;
+    const dLat = (lat2 - lat1) * Math.PI / 180;
+    const dLon = (lon2 - lon1) * Math.PI / 180;
+    const a = Math.sin(dLat / 2) ** 2 +
+      Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+      Math.sin(dLon / 2) ** 2;
+    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+
+  function getStation(id) {
+    return STATIONS.find(s => s.id === id);
+  }
+
+  function getVehicleCoords(v) {
+    const pts = v.path;
+    const totalSegs = pts.length - 1;
+    const scaled = Math.max(0, Math.min(0.9999, v.progress)) * totalSegs;
+    const segIdx = Math.floor(scaled);
+    const localT = scaled - segIdx;
+    const a = pts[segIdx];
+    const b = pts[segIdx + 1];
+    return [a[0] + (b[0] - a[0]) * localT, a[1] + (b[1] - a[1]) * localT];
+  }
+
+  function opColor(op) {
+    if (op === 'metro') return '#059669';
+    if (op === 'bmtc') return '#2563eb';
+    if (op === 'ksrtc') return '#ea580c';
+    if (op === 'contract') return '#d97706';
+    return '#7c3aed';
+  }
+
+  function opBadgeClass(op) {
+    if (op === 'metro') return 'bg-emerald-50 text-emerald-700 border-emerald-200';
+    if (op === 'bmtc') return 'bg-blue-50 text-blue-700 border-blue-200';
+    if (op === 'ksrtc') return 'bg-orange-50 text-orange-800 border-orange-200';
+    if (op === 'contract') return 'bg-amber-50 text-amber-900 border-amber-300';
+    return 'bg-purple-50 text-purple-700 border-purple-200';
+  }
+
+  function occColor(occ) {
+    if (occ === 'Low') return 'text-emerald-700 bg-emerald-50 border-emerald-200';
+    if (occ === 'Moderate') return 'text-amber-800 bg-amber-50 border-amber-200';
+    return 'text-rose-700 bg-rose-50 border-rose-200';
+  }
+
+  function showToast(msg) {
+    const t = document.getElementById('toast');
+    document.getElementById('toastMsg').textContent = msg;
+    announce(msg);
+    t.classList.remove('hidden');
+    clearTimeout(window._toastTimer);
+    window._toastTimer = setTimeout(() => t.classList.add('hidden'), 3000);
+  }
+
+  // Initialize Leaflet Map (Satellite default + Street toggle)
+  function initMap() {
+    map = L.map('map', { zoomControl: true }).setView([13.015, 77.535], 12);
+
+    satLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+      maxZoom: 19, attribution: 'Tiles &copy; Esri'
+    });
+    labelLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', {
+      maxZoom: 19, pane: 'overlayPane', opacity: 0.9
+    });
+    streetLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
+      maxZoom: 19, attribution: 'Tiles &copy; Esri'
+    });
+
+    satLayer.addTo(map);
+    labelLayer.addTo(map);
+
+    metroTrackLayer = L.layerGroup().addTo(map);
+    L.polyline(CORRIDOR_PATHS.green, {
+      color: '#059669', weight: 4, opacity: 0.78, lineJoin: 'round'
+    }).addTo(metroTrackLayer);
+    L.polyline(CORRIDOR_PATHS.purple, {
+      color: '#9333ea', weight: 4, opacity: 0.78, lineJoin: 'round'
+    }).addTo(metroTrackLayer);
+    L.polyline(CORRIDOR_PATHS.yellow, {
+      color: '#eab308', weight: 4, opacity: 0.85, lineJoin: 'round'
+    }).addTo(metroTrackLayer);
+
+    markersGroup = L.layerGroup().addTo(map);
+    routeLayer = L.layerGroup().addTo(map);
+    renderMarkers();
+    renderUserMarker();
+    updateBusMarkers();
+    hydrateBusRoadPaths();
+  }
+
+  function setBasemap(mode) {
+    basemapMode = mode;
+    if (mode === 'satellite') {
+      if (map.hasLayer(streetLayer)) map.removeLayer(streetLayer);
+      if (!map.hasLayer(satLayer)) satLayer.addTo(map);
+      if (!map.hasLayer(labelLayer)) labelLayer.addTo(map);
+      document.getElementById('btnMapSat').className = 'px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-900 text-white transition';
+      document.getElementById('btnMapStreet').className = 'px-2.5 py-1 rounded-lg text-[11px] font-semibold text-slate-700 hover:bg-slate-100 transition';
+      document.getElementById('tileSourceLabel').textContent = 'ArcGIS Satellite';
+    } else {
+      if (map.hasLayer(satLayer)) map.removeLayer(satLayer);
+      if (map.hasLayer(labelLayer)) map.removeLayer(labelLayer);
+      if (!map.hasLayer(streetLayer)) streetLayer.addTo(map);
+      document.getElementById('btnMapStreet').className = 'px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-900 text-white transition';
+      document.getElementById('btnMapSat').className = 'px-2.5 py-1 rounded-lg text-[11px] font-semibold text-slate-700 hover:bg-slate-100 transition';
+      document.getElementById('tileSourceLabel').textContent = 'ArcGIS Street';
+    }
+  }
+
+  function renderUserMarker() {
+    if (userMarker) map.removeLayer(userMarker);
+    const icon = L.divIcon({
+      className: '',
+      html: '<div class="user-pulse"></div>',
+      iconSize: [18, 18],
+      iconAnchor: [9, 9]
+    });
+    userMarker = L.marker([userLoc.lat, userLoc.lng], { icon })
+      .addTo(map)
+      .bindPopup(`<div class="text-xs font-semibold">Reference: ${userLoc.label}</div>`);
+  }
+
+  function renderMarkers() {
+    markersGroup.clearLayers();
+    STATIONS.forEach(s => {
+      const layerKey = s.type === 'bus' ? 'bmtc' : s.type;
+      if (!activeLayers[layerKey] && !(s.id === 'basaveshwara' && activeLayers.ksrtc)) return;
+      const color = s.id === 'basaveshwara' ? '#ea580c' : s.type === 'metro' ? (s.metroLine === 'purple' ? '#9333ea' : s.metroLine === 'yellow' ? '#ca8a04' : '#059669') : s.type === 'bus' ? '#2563eb' : '#0e7490';
+      const label = s.id === 'basaveshwara' ? 'K' : s.type === 'metro' ? 'M' : s.type === 'bus' ? 'B' : 'R';
+      const icon = L.divIcon({
+        className: '',
+        html: `<div class="custom-marker" style="width:26px;height:26px;background:${color};">${label}</div>`,
+        iconSize: [26, 26],
+        iconAnchor: [13, 13]
+      });
+      const dist = haversineKm(userLoc.lat, userLoc.lng, s.lat, s.lng).toFixed(1);
+      const marker = L.marker([s.lat, s.lng], { icon }).addTo(markersGroup);
+      marker.bindPopup(`
+        <div class="text-xs space-y-1 min-w-[175px]">
+          <div class="font-bold text-slate-900">${s.name}</div>
+          <div class="text-slate-600">${s.line} • ${dist} km away</div>
+          <div class="text-[11px] ${s.accessible ? 'text-emerald-700' : 'text-amber-700'} font-medium">
+            ${s.accessible ? 'Wheelchair Accessible' : 'Limited Accessibility'}
+          </div>
+          <button onclick="openStationModal('${s.id}')" class="mt-1 px-2 py-1 rounded bg-slate-900 text-white text-[11px] font-semibold w-full">
+            View Gates &amp; Details
+          </button>
+        </div>
+      `);
+    });
+  }
+
+  function updateBusMarkers() {
+    LIVE_VEHICLES.forEach(v => {
+      const visible = !!activeLayers[v.operator];
+      const [lat, lng] = getVehicleCoords(v);
+      const bg = opColor(v.operator);
+      const isTracked = v.id === trackedVehicleId;
+      const html = `<div class="bus-marker ${isTracked ? 'tracked' : ''}" style="background:${bg};">${v.label}</div>`;
+
+      if (!visible) {
+        if (busMarkers[v.id] && map.hasLayer(busMarkers[v.id])) map.removeLayer(busMarkers[v.id]);
+        return;
+      }
+
+      if (!busMarkers[v.id]) {
+        const icon = L.divIcon({ className: '', html, iconSize: [46, 22], iconAnchor: [23, 11] });
+        busMarkers[v.id] = L.marker([lat, lng], { icon, zIndexOffset: 500 }).addTo(map);
+        busMarkers[v.id].on('click', () => openVehicleModal(v.id));
+      } else {
+        if (!map.hasLayer(busMarkers[v.id])) busMarkers[v.id].addTo(map);
+        busMarkers[v.id].setLatLng([lat, lng]);
+        busMarkers[v.id].setIcon(L.divIcon({ className: '', html, iconSize: [46, 22], iconAnchor: [23, 11] }));
+      }
+
+      if (isTracked) {
+        map.panTo([lat, lng], { animate: true, duration: 0.6 });
+        document.getElementById('trackingBannerText').textContent =
+          `${v.title} (${v.reg}) → ${v.nextStop} • ${v.speedKmh} km/h • ETA ${v.etaMin}m`;
+      }
+    });
+  }
+
+  function tickSimulation() {
+    if (!simRunning) return;
+    LIVE_VEHICLES.forEach(v => {
+      const step = (v.speedKmh / 1000) * 0.42;
+      v.progress += step * v.dir;
+      if (v.progress >= 0.98) { v.progress = 0.98; v.dir = -1; }
+      if (v.progress <= 0.02) { v.progress = 0.02; v.dir = 1; }
+      v.etaMin = Math.max(1, Math.round(1 + (1 - Math.abs(v.progress - 0.5)) * 7));
+    });
+    updateBusMarkers();
+    if (activeTab === 'live') renderLiveVehicles();
+  }
+
+  function startSimulation() {
+    if (simTimer) clearInterval(simTimer);
+    simTimer = setInterval(tickSimulation, 1800);
+  }
+
+  // Render Live Fleet Panel
+  function renderLiveVehicles() {
+    const q = document.getElementById('liveSearch').value.trim().toLowerCase();
+    const list = LIVE_VEHICLES.filter(v => {
+      if (activeOp !== 'all' && v.operator !== activeOp) return false;
+      if (q && !(
+        v.title.toLowerCase().includes(q) ||
+        v.reg.toLowerCase().includes(q) ||
+        v.dest.toLowerCase().includes(q) ||
+        v.serviceType.toLowerCase().includes(q) ||
+        v.nextStop.toLowerCase().includes(q)
+      )) return false;
+      return true;
+    });
+
+    document.getElementById('liveCountBadge').textContent = list.length;
+    document.getElementById('statFleet').textContent = LIVE_VEHICLES.length;
+
+    const el = document.getElementById('liveVehicleList');
+    if (!list.length) {
+      el.innerHTML = `<div class="bg-white rounded-xl border border-slate-200 p-4 text-xs text-slate-500 text-center hc-card">No active vehicles match this filter.</div>`;
+      return;
+    }
+
+    el.innerHTML = list.map(v => {
+      const [lat, lng] = getVehicleCoords(v);
+      const distKm = haversineKm(userLoc.lat, userLoc.lng, lat, lng).toFixed(1);
+      const isTracked = v.id === trackedVehicleId;
+      return `
+        <div class="bg-white rounded-2xl border ${isTracked ? 'border-amber-400 ring-2 ring-amber-200' : 'border-slate-200'} shadow-sm p-3.5 hover:border-emerald-400 transition hc-card">
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold border uppercase ${opBadgeClass(v.operator)}">${v.operator === 'contract' ? 'Contract' : v.operator}</span>
+                <span class="text-[10px] font-mono text-slate-400">${v.reg}</span>
+                ${v.accessible ? '<span class="text-[10px] text-emerald-700 font-semibold">• Step-Free</span>' : ''}
+              </div>
+              <h3 class="text-sm font-bold mt-1 truncate">${v.title}</h3>
+              <p class="text-[11px] text-slate-500 hc-muted">${v.serviceType} → <strong>${v.dest}</strong></p>
+            </div>
+            <div class="text-right shrink-0">
+              <div class="text-base font-extrabold text-emerald-700">${v.etaMin} min</div>
+              <div class="text-[10px] text-slate-400">${distKm} km away</div>
+            </div>
+          </div>
+
+          <div class="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+            <div class="flex items-center gap-2">
+              <span class="px-2 py-0.5 rounded-full border font-semibold ${occColor(v.occupancy)}">${v.occupancy} Crowd</span>
+              <span class="text-slate-500 hc-muted">Next: <strong>${v.nextStop}</strong></span>
+            </div>
+            <span class="font-mono text-[10px] text-slate-500 hc-muted">${v.speedKmh} km/h</span>
+          </div>
+
+          <div class="mt-2.5 pt-2 border-t border-slate-100 flex items-center gap-2">
+            <button type="button" onclick="trackVehicle('${v.id}')" class="flex-1 py-1.5 rounded-lg ${isTracked ? 'bg-amber-500 text-white' : 'bg-slate-900 text-white hover:bg-slate-700'} text-xs font-semibold transition">
+              ${isTracked ? 'Tracking Live' : 'Track on Map'}
+            </button>
+            <button type="button" onclick="openVehicleModal('${v.id}')" class="flex-1 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold transition">
+              Vehicle Info
+            </button>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  window.trackVehicle = function (id) {
+    const v = LIVE_VEHICLES.find(x => x.id === id);
+    if (!v) return;
+    trackedVehicleId = id;
+    activeLayers[v.operator] = true;
+    document.getElementById('trackingBanner').classList.remove('hidden');
+    routeLayer.clearLayers();
+    L.polyline(v.path, { color: opColor(v.operator), weight: 4, opacity: 0.8, dashArray: '6 6' }).addTo(routeLayer);
+    updateBusMarkers();
+    renderLiveVehicles();
+    showToast(`Live camera locked on ${v.title} (${v.reg})`);
+  };
+
+  window.stopTracking = function () {
+    trackedVehicleId = null;
+    document.getElementById('trackingBanner').classList.add('hidden');
+    updateBusMarkers();
+    renderLiveVehicles();
+  };
+
+  window.openVehicleModal = function (id) {
+    const v = LIVE_VEHICLES.find(x => x.id === id);
+    if (!v) return;
+    const bg = opColor(v.operator);
+    document.getElementById('modalContent').innerHTML = `
+      <div style="background:${bg}" class="text-white px-5 py-4 flex items-start justify-between gap-3">
+        <div>
+          <span class="text-[11px] font-bold uppercase tracking-wider opacity-90">${v.operator.toUpperCase()} • ${v.reg}</span>
+          <h3 class="text-lg font-extrabold mt-0.5">${v.title}</h3>
+        </div>
+        <button type="button" onclick="closeStationModal()" class="w-8 h-8 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center text-white font-bold">✕</button>
+      </div>
+      <div class="p-5 space-y-3 text-xs sm:text-sm">
+        <div class="flex flex-wrap gap-2">
+          <span class="px-2.5 py-1 rounded-full text-xs font-semibold border ${occColor(v.occupancy)}">${v.occupancy} Occupancy</span>
+          <span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200">${v.speedKmh} km/h</span>
+          <span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">ETA ${v.etaMin} min</span>
+        </div>
+        <div class="grid grid-cols-2 gap-3 text-xs bg-slate-50 rounded-xl p-3 hc-input">
+          <div><div class="text-slate-400 font-semibold">Service Class</div><div class="font-bold mt-0.5">${v.serviceType}</div></div>
+          <div><div class="text-slate-400 font-semibold">Destination</div><div class="font-bold mt-0.5">${v.dest}</div></div>
+          <div><div class="text-slate-400 font-semibold">Next Stop</div><div class="font-bold mt-0.5">${v.nextStop}</div></div>
+          <div><div class="text-slate-400 font-semibold">Accessibility</div><div class="font-bold mt-0.5">${v.accessible ? 'Low-floor / Step-Free' : 'Standard Boarding'}</div></div>
+        </div>
+        <p class="text-[11px] text-slate-500 hc-muted">Note: Vehicle GPS position, speed, and occupancy are simulated locally for community project demonstration.</p>
+        <div class="pt-1 flex gap-2">
+          <button type="button" onclick="trackVehicle('${v.id}'); closeStationModal();" class="flex-1 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-700 transition">Follow on Map</button>
+          <button type="button" onclick="closeStationModal()" class="flex-1 py-2.5 rounded-xl border border-slate-300 text-xs font-bold hover:bg-slate-100 transition">Close</button>
+        </div>
+      </div>
+    `;
+    const m = document.getElementById('stationModal');
+    m.classList.remove('hidden'); m.classList.add('flex');
+  };
+
+  const LINE_SEQ = {
+    green: [
+      'madavara', 'chikkabidarakallu', 'manjunathnagar', 'nagasandra', 'dasarahalli',
+      'jalahalli', 'peenya_ind', 'peenya', 'goraguntepalya', 'yesh_metro',
+      'sandal', 'mahalakshmi', 'rajajinagar', 'kuvempu_rd', 'srirampura',
+      'sampige_rd', 'majestic', 'chickpete', 'kr_market', 'rv_road', 'silk_inst'
+    ],
+    purple: [
+      'challaghatta', 'kengeri', 'mysuru_rd', 'vijayanagar', 'majestic',
+      'mg_road', 'indiranagar', 'baiyappanahalli', 'whitefield'
+    ],
+    yellow: [
+      'rv_road', 'silk_board', 'electronic_city', 'bommasandra'
+    ]
+  };
+
+  function getMetroLines(id) {
+    const lines = [];
+    for (const [ln, seq] of Object.entries(LINE_SEQ)) {
+      if (seq.includes(id)) lines.push(ln);
+    }
+    return lines;
+  }
+
+  function sliceLine(ln, fromId, toId) {
+    const seq = LINE_SEQ[ln];
+    const i1 = seq.indexOf(fromId);
+    const i2 = seq.indexOf(toId);
+    if (i1 === -1 || i2 === -1) return [];
+    const sub = i1 <= i2 ? seq.slice(i1, i2 + 1) : seq.slice(i2, i1 + 1).reverse();
+    return sub.map(id => getStation(id)).filter(Boolean);
+  }
+
+  function lineMeta(ln) {
+    if (ln === 'purple') return { name: 'Purple Line', color: '#9333ea', tagClass: 'bg-purple-50 text-purple-700 border-purple-200' };
+    if (ln === 'yellow') return { name: 'Yellow Line', color: '#ca8a04', tagClass: 'bg-amber-50 text-amber-800 border-amber-300' };
+    return { name: 'Green Line', color: '#059669', tagClass: 'bg-emerald-50 text-emerald-700 border-emerald-200' };
+  }
+
+  // Compute Journey Planner Options (cross-line Metro interchanges + BMTC + KSRTC + Contract + Rail)
+  function computeOptions(origId, destId) {
+    const o = getStation(origId);
+    const d = getStation(destId);
+    if (!o || !d || origId === destId) return [];
+
+    const directKm = haversineKm(o.lat, o.lng, d.lat, d.lng);
+    const options = [];
+
+    if (o.type === 'metro' && d.type === 'metro') {
+      const oLines = getMetroLines(origId);
+      const dLines = getMetroLines(destId);
+      const commonLine = oLines.find(ln => dLines.includes(ln));
+
+      if (commonLine) {
+        const leg = sliceLine(commonLine, origId, destId);
+        const stops = Math.max(1, leg.length - 1);
+        const meta = lineMeta(commonLine);
+        const isPeenyaMaj = (origId === 'peenya' && destId === 'majestic') || (origId === 'majestic' && destId === 'peenya');
+        const metroKm = isPeenyaMaj ? 9.7 : Math.max(1.2, +(directKm * 1.25).toFixed(1));
+        const metroMin = isPeenyaMaj ? 19 : Math.max(4, Math.round(stops * 2.8 + 2));
+        const metroFare = isPeenyaMaj ? 50 : Math.min(60, Math.max(10, Math.round((stops * 6.5) / 5) * 5));
+        const smartFare = isPeenyaMaj ? 48 : Math.max(10, Math.round(metroFare * 0.95));
+
+        options.push({
+          id: 'opt_metro', mode: 'Namma Metro', badge: meta.name, color: meta.color,
+          tagClass: meta.tagClass,
+          timeMin: metroMin, fare: metroFare, fareNote: `₹${smartFare} smart card`,
+          distanceKm: metroKm, stops: `${stops} stop${stops !== 1 ? 's' : ''} • Direct`,
+          accessible: true, co2SavedKg: +(metroKm * 0.14).toFixed(1),
+          coords: leg.map(s => [s.lat, s.lng]),
+          steps: [
+            `Board ${meta.name} at ${o.name} (step-free lift access).`,
+            `Ride ${stops} station${stops !== 1 ? 's' : ''} direct on ${meta.name}.`,
+            `Exit at ${d.name}.`
+          ]
+        });
+      } else {
+        // Cross-line interchange routing via Majestic (Green↔Purple) and/or RV Road (Green↔Yellow)
+        const startLn = oLines[0];
+        const endLn = dLines[0];
+        let legStations = [];
+        let steps = [];
+        let badge = '';
+        let transfers = 1;
+        let color = '#059669';
+        let tagClass = 'bg-emerald-50 text-emerald-700 border-emerald-200';
+
+        if ((startLn === 'green' && endLn === 'purple') || (startLn === 'purple' && endLn === 'green')) {
+          const l1 = sliceLine(startLn, origId, 'majestic');
+          const l2 = sliceLine(endLn, 'majestic', destId);
+          legStations = [...l1, ...l2.slice(1)];
+          badge = `${lineMeta(startLn).name} → ${lineMeta(endLn).name}`;
+          color = lineMeta(endLn).color;
+          tagClass = lineMeta(endLn).tagClass;
+          steps = [
+            `Board ${lineMeta(startLn).name} at ${o.name} (${Math.max(1, l1.length - 1)} stops).`,
+            `Change at Majestic (KGWA) to ${lineMeta(endLn).name} (~4 min walk).`,
+            `Continue to ${d.name} (${Math.max(1, l2.length - 1)} stops).`
+          ];
+        } else if ((startLn === 'green' && endLn === 'yellow') || (startLn === 'yellow' && endLn === 'green')) {
+          const l1 = sliceLine(startLn, origId, 'rv_road');
+          const l2 = sliceLine(endLn, 'rv_road', destId);
+          legStations = [...l1, ...l2.slice(1)];
+          badge = `${lineMeta(startLn).name} → ${lineMeta(endLn).name}`;
+          color = lineMeta(endLn).color;
+          tagClass = lineMeta(endLn).tagClass;
+          steps = [
+            `Board ${lineMeta(startLn).name} at ${o.name} (${Math.max(1, l1.length - 1)} stops).`,
+            `Change at RV Road (RVRD) to ${lineMeta(endLn).name} (~3 min walk).`,
+            `Continue to ${d.name} (${Math.max(1, l2.length - 1)} stops).`
+          ];
+        } else {
+          // Purple ↔ Yellow via Majestic → Green Line → RV Road
+          transfers = 2;
+          const l1 = sliceLine(startLn, origId, startLn === 'purple' ? 'majestic' : 'rv_road');
+          const l2 = sliceLine('green', startLn === 'purple' ? 'majestic' : 'rv_road', startLn === 'purple' ? 'rv_road' : 'majestic');
+          const l3 = sliceLine(endLn, startLn === 'purple' ? 'rv_road' : 'majestic', destId);
+          legStations = [...l1, ...l2.slice(1), ...l3.slice(1)];
+          badge = '2 Interchanges';
+          color = '#9333ea';
+          tagClass = 'bg-purple-50 text-purple-700 border-purple-200';
+          steps = [
+            `Board ${lineMeta(startLn).name} at ${o.name} to ${startLn === 'purple' ? 'Majestic' : 'RV Road'}.`,
+            `Transfer to Green Line to reach ${startLn === 'purple' ? 'RV Road' : 'Majestic'}.`,
+            `Switch to ${lineMeta(endLn).name} and continue to ${d.name}.`
+          ];
+        }
+
+        const stops = Math.max(2, legStations.length - 1);
+        const metroKm = Math.max(2.5, +(directKm * 1.38).toFixed(1));
+        const metroMin = Math.round(stops * 3.0 + transfers * 5);
+        const metroFare = Math.min(60, Math.max(15, Math.round((stops * 6.0) / 5) * 5));
+        const smartFare = Math.max(14, Math.round(metroFare * 0.95));
+
+        options.push({
+          id: 'opt_metro', mode: 'Namma Metro', badge, color, tagClass,
+          timeMin: metroMin, fare: metroFare, fareNote: `₹${smartFare} smart card`,
+          distanceKm: metroKm, stops: `${stops} stops • ${transfers} interchange${transfers > 1 ? 's' : ''}`,
+          accessible: true, co2SavedKg: +(metroKm * 0.14).toFixed(1),
+          coords: legStations.map(s => [s.lat, s.lng]),
+          steps
+        });
+      }
+    }
+
+    const isP2Maj = (origId === 'peenya_2nd' && destId === 'majestic') || (origId === 'majestic' && destId === 'peenya_2nd');
+    const isP2Yesh = (origId === 'peenya_2nd' && (destId === 'yesh_metro' || destId === 'yesh_rail')) || ((origId === 'yesh_metro' || origId === 'yesh_rail') && destId === 'peenya_2nd');
+    const busKm = isP2Maj ? 15.0 : isP2Yesh ? 9.0 : Math.max(1.5, +(directKm * 1.4).toFixed(1));
+    const busMin = isP2Maj ? 51 : isP2Yesh ? 29 : Math.max(8, Math.round(busKm <= 15 ? busKm * 3.2 + 4 : 15 * 3.2 + (busKm - 15) * 1.8 + 4));
+    const busFare = isP2Maj ? 22 : isP2Yesh ? 20 : Math.min(45, Math.max(10, Math.round(busKm * 1.6)));
+    const routeName = isP2Maj ? 'BMTC 252-F / 273' : isP2Yesh ? 'BMTC 252-L' : 'BMTC Corridor Bus';
+
+    options.push({
+      id: 'opt_bus', mode: 'BMTC Bus', badge: routeName, color: '#2563eb',
+      tagClass: 'bg-blue-50 text-blue-700 border-blue-200',
+      timeMin: busMin, fare: busFare, fareNote: isP2Maj ? '6+ buses/hr' : isP2Yesh ? '4+ buses/hr' : 'Regular corridor',
+      distanceKm: busKm, stops: isP2Maj ? 'Direct • Avg 51m (fastest ~28m)' : 'Road-snapped route',
+      accessible: o.accessible && d.accessible, co2SavedKg: +(busKm * 0.11).toFixed(1),
+      coords: [[o.lat, o.lng], [d.lat, d.lng]],
+      steps: [`Walk to ${o.name} bay.`, `Board ${routeName} towards ${d.name}.`, `Alight at ${d.name}.`]
+    });
+
+    // KSRTC Express Option (Peenya/Basaveshwara + Majestic + Mysuru Rd / Bidadi / Ramanagara corridor)
+    const ksrtcHubs = [
+      'basaveshwara', 'majestic', 'nagasandra', 'goraguntepalya', 'peenya_ind', 'yesh_metro',
+      'mysuru_rd', 'kengeri', 'challaghatta', 'kumbalgodu', 'wonderla', 'bidadi', 'ramanagara',
+      'electronic_city', 'bommasandra'
+    ];
+    if (ksrtcHubs.includes(origId) && ksrtcHubs.includes(destId)) {
+      const kKm = Math.max(2.0, +(directKm * 1.28).toFixed(1));
+      const kMin = Math.max(9, Math.round(kKm <= 12 ? kKm * 2.1 + 5 : 12 * 2.1 + (kKm - 12) * 1.25 + 5));
+      options.push({
+        id: 'opt_ksrtc', mode: 'KSRTC Express', badge: 'KSRTC', color: '#ea580c',
+        tagClass: 'bg-orange-50 text-orange-800 border-orange-200',
+        timeMin: kMin, fare: Math.max(25, Math.round(kKm * 2.4)), fareNote: 'Intercity corridor est.',
+        distanceKm: kKm, stops: 'Express • Fewer stops',
+        accessible: false, co2SavedKg: +(kKm * 0.12).toFixed(1),
+        coords: [[o.lat, o.lng], [d.lat, d.lng]],
+        steps: [`Check KSRTC bay at ${o.name}.`, `Take Airavat / Karnataka Sarige express service.`, `Alight near ${d.name}.`]
+      });
+    }
+
+    // Private Contract Shuttle Option (Peenya Industrial + Bidadi Industrial / Wonderla / Challaghatta)
+    const indHubs = [
+      'peenya_ind', 'peenya', 'peenya_1st', 'peenya_2nd', 'nagasandra', 'jalahalli',
+      'yesh_metro', 'yesh_rail', 'sandal',
+      'challaghatta', 'kengeri', 'kumbalgodu', 'wonderla', 'bidadi', 'hejjala', 'electronic_city', 'bommasandra'
+    ];
+    if (indHubs.includes(origId) && indHubs.includes(destId)) {
+      const cKm = Math.max(1.8, +(directKm * 1.3).toFixed(1));
+      const cMin = Math.max(7, Math.round(cKm <= 12 ? cKm * 2.4 + 4 : 12 * 2.4 + (cKm - 12) * 1.45 + 4));
+      options.push({
+        id: 'opt_contract', mode: 'Private Contract Shuttle', badge: 'Contract', color: '#d97706',
+        tagClass: 'bg-amber-50 text-amber-900 border-amber-300',
+        timeMin: cMin, fare: Math.max(15, Math.round(cKm * 2.0)), fareNote: 'Est. pass/shuttle',
+        distanceKm: cKm, stops: 'Industrial / commuter route',
+        accessible: false, co2SavedKg: +(cKm * 0.1).toFixed(1),
+        coords: [[o.lat, o.lng], [d.lat, d.lng]],
+        steps: [`Board Peenya / Bidadi industrial contract shuttle.`, `Track live shuttle on the Live Vehicles tab.`, `Drop-off near ${d.name}.`]
+      });
+    }
+
+    // SWR / MEMU Train option for mapped railway stations
+    if (o.type === 'rail' && d.type === 'rail') {
+      const rKm = Math.max(3.0, +(directKm * 1.2).toFixed(1));
+      const rMin = Math.max(12, Math.round(rKm * 1.45 + 6));
+      options.push({
+        id: 'opt_rail', mode: 'SWR / MEMU Rail', badge: 'Railway', color: '#0e7490',
+        tagClass: 'bg-cyan-50 text-cyan-800 border-cyan-200',
+        timeMin: rMin, fare: Math.max(10, Math.round(rKm * 0.65 / 5) * 5), fareNote: 'Unreserved est.',
+        distanceKm: rKm, stops: 'Direct SWR corridor',
+        accessible: o.accessible && d.accessible, co2SavedKg: +(rKm * 0.15).toFixed(1),
+        coords: [[o.lat, o.lng], [d.lat, d.lng]],
+        steps: [`Check platform departure board at ${o.name}.`, `Board MEMU / Passenger train towards ${d.name}.`, `Exit at ${d.name}.`]
+      });
+    }
+
+    let filtered = [...options];
+    if (activePref === 'accessible') filtered = filtered.filter(opt => opt.accessible);
+    else if (activePref === 'cheapest') filtered.sort((a, b) => a.fare - b.fare);
+    else filtered.sort((a, b) => a.timeMin - b.timeMin);
+    return filtered;
+  }
+
+  async function drawRouteOnMap(opt) {
+    routeLayer.clearLayers();
+    if (!opt || !opt.coords || opt.coords.length < 2) return;
+    let drawCoords = opt.coords;
+    if (opt.id !== 'opt_metro') {
+      drawCoords = await fetchRoadGeometry(opt.coords);
+    }
+    const poly = L.polyline(drawCoords, {
+      color: '#ffffff', weight: 8, opacity: 0.85, lineJoin: 'round'
+    }).addTo(routeLayer);
+    L.polyline(drawCoords, {
+      color: opt.color, weight: 5, opacity: 0.95, lineJoin: 'round',
+      dashArray: opt.id === 'opt_contract' ? '8 6' : null
+    }).addTo(routeLayer);
+    map.fitBounds(poly.getBounds().pad(0.22));
+  }
+
+  function renderPlanner() {
+    const origId = document.getElementById('originSelect').value;
+    const destId = document.getElementById('destSelect').value;
+    const resultsEl = document.getElementById('routeResults');
+    const compEl = document.getElementById('modeComparison');
+
+    if (origId === destId) {
+      resultsEl.innerHTML = `<div class="bg-amber-50 border border-amber-200 rounded-xl p-4 text-xs text-amber-800">Please pick two different stops to compare options.</div>`;
+      compEl.innerHTML = '';
+      routeLayer.clearLayers();
+      return;
+    }
+
+    const opts = computeOptions(origId, destId);
+    if (!opts.length) {
+      resultsEl.innerHTML = `<div class="bg-white border border-slate-200 rounded-xl p-4 text-xs text-slate-600 hc-card">No routes match this filter. Try switching to <strong>All</strong>.</div>`;
+      routeLayer.clearLayers();
+      return;
+    }
+
+    resultsEl.innerHTML = opts.map((opt, idx) => `
+      <div class="route-card cursor-pointer bg-white rounded-2xl border ${idx === 0 ? 'border-emerald-500 ring-1 ring-emerald-200' : 'border-slate-200'} shadow-sm p-4 hover:border-emerald-400 transition hc-card" data-idx="${idx}">
+        <div class="flex items-start justify-between gap-2 mb-2">
+          <div>
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span class="px-2 py-0.5 rounded-full text-[11px] font-bold border ${opt.tagClass}">${opt.badge}</span>
+              ${idx === 0 ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-600 text-white">Best Option</span>' : ''}
+              ${opt.accessible ? '<span class="text-[11px] text-emerald-700 font-semibold">• Step-Free</span>' : ''}
+            </div>
+            <h3 class="text-sm font-bold mt-1.5">${opt.mode}</h3>
+            <p class="text-xs text-slate-500 hc-muted">${opt.stops} • ${opt.distanceKm} km</p>
+          </div>
+          <div class="text-right shrink-0">
+            <div class="text-lg font-extrabold text-slate-900 hc-card">${opt.timeMin} min</div>
+            <div class="text-sm font-bold text-emerald-700">₹${opt.fare}</div>
+            <div class="text-[10px] text-slate-400">${opt.fareNote}</div>
+          </div>
+        </div>
+        <div class="pt-2 border-t border-slate-100 space-y-1">
+          ${opt.steps.map(st => `<div class="text-xs text-slate-600 hc-muted flex items-start gap-1.5"><span class="w-1.5 h-1.5 rounded-full mt-1.5 shrink-0" style="background:${opt.color}"></span><span>${st}</span></div>`).join('')}
+        </div>
+      </div>
+    `).join('');
+
+    if (activeTab === 'planner') drawRouteOnMap(opts[0]);
+
+    document.querySelectorAll('.route-card').forEach(card => {
+      card.addEventListener('click', () => {
+        document.querySelectorAll('.route-card').forEach(c => c.classList.remove('border-emerald-500', 'ring-1', 'ring-emerald-200'));
+        card.classList.add('border-emerald-500', 'ring-1', 'ring-emerald-200');
+        drawRouteOnMap(opts[Number(card.dataset.idx)]);
+      });
+    });
+
+    const isPeenyaMaj = (origId === 'peenya' && destId === 'majestic') || (origId === 'majestic' && destId === 'peenya');
+    const refKm = opts[0].distanceKm;
+    const autoLow = isPeenyaMaj ? 135 : Math.max(40, Math.round(refKm * 13));
+    const autoHigh = isPeenyaMaj ? 175 : Math.max(55, Math.round(refKm * 17));
+    const cabLow = isPeenyaMaj ? 175 : Math.max(80, Math.round(refKm * 17));
+    const cabHigh = isPeenyaMaj ? 220 : Math.max(110, Math.round(refKm * 21));
+    const bikeLow = isPeenyaMaj ? 80 : Math.max(30, Math.round(refKm * 8));
+    const bikeHigh = isPeenyaMaj ? 100 : Math.max(45, Math.round(refKm * 10));
+    const savings = Math.max(0, Math.round(((cabLow + cabHigh) / 2) - opts[0].fare));
+
+    compEl.innerHTML = `
+      <div class="flex items-center justify-between mb-2">
+        <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500 hc-muted">Compare vs Private Ride</h3>
+        <span class="text-xs font-bold text-emerald-700">Save ~₹${savings} vs Cab</span>
+      </div>
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+        <div class="rounded-xl bg-emerald-50 border border-emerald-200 p-2">
+          <div class="font-semibold text-emerald-800 truncate">${opts[0].mode}</div>
+          <div class="text-sm font-extrabold text-emerald-900">₹${opts[0].fare}</div>
+        </div>
+        <div class="rounded-xl bg-slate-50 border border-slate-200 p-2 hc-input">
+          <div class="font-semibold text-slate-700 hc-card">Bike Taxi</div>
+          <div class="text-sm font-bold text-slate-900 hc-card">₹${bikeLow}–${bikeHigh}</div>
+        </div>
+        <div class="rounded-xl bg-slate-50 border border-slate-200 p-2 hc-input">
+          <div class="font-semibold text-slate-700 hc-card">Auto</div>
+          <div class="text-sm font-bold text-slate-900 hc-card">₹${autoLow}–${autoHigh}</div>
+        </div>
+        <div class="rounded-xl bg-slate-50 border border-slate-200 p-2 hc-input">
+          <div class="font-semibold text-slate-700 hc-card">Cab</div>
+          <div class="text-sm font-bold text-slate-900 hc-card">₹${cabLow}–${cabHigh}</div>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderNearby() {
+    const q = document.getElementById('nearbySearch').value.trim().toLowerCase();
+    const list = STATIONS.map(s => {
+      const dist = haversineKm(userLoc.lat, userLoc.lng, s.lat, s.lng);
+      return { ...s, distKm: dist, walkMin: Math.max(1, Math.round(dist * 12)) };
+    })
+    .filter(s => {
+      if (activeFacilityFilter === 'metro' && s.type !== 'metro') return false;
+      if (activeFacilityFilter === 'bus' && s.type !== 'bus') return false;
+      if (activeFacilityFilter === 'rail' && s.type !== 'rail') return false;
+      if (activeFacilityFilter === 'accessible' && !s.accessible) return false;
+      if (activeFacilityFilter === 'parking' && !s.parking) return false;
+      if (q && !(s.name.toLowerCase().includes(q) || s.line.toLowerCase().includes(q) || s.connections.toLowerCase().includes(q))) return false;
+      return true;
+    })
+    .sort((a, b) => a.distKm - b.distKm);
+
+    const nearestAll = STATIONS
+      .map(s => ({ ...s, distKm: haversineKm(userLoc.lat, userLoc.lng, s.lat, s.lng) }))
+      .sort((a, b) => a.distKm - b.distKm)[0];
+    if (nearestAll) {
+      document.getElementById('statNearest').textContent = `${nearestAll.distKm.toFixed(1)} km`;
+      document.getElementById('statNearestName').textContent = nearestAll.name;
+    }
+
+    const container = document.getElementById('nearbyList');
+    if (!list.length) {
+      container.innerHTML = `<div class="bg-white rounded-xl border border-slate-200 p-4 text-xs text-slate-500 text-center hc-card">No facilities match your filter.</div>`;
+      return;
+    }
+
+    container.innerHTML = list.map(s => {
+      const dot = s.id === 'basaveshwara' ? 'bg-orange-600' : s.type === 'metro' ? 'bg-emerald-600' : s.type === 'bus' ? 'bg-blue-600' : 'bg-cyan-700';
+      return `
+        <div class="bg-white rounded-xl border border-slate-200 p-3.5 hover:border-sky-400 transition hc-card shadow-sm">
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0">
+              <div class="flex items-center gap-2">
+                <span class="w-2.5 h-2.5 rounded-full ${dot} shrink-0"></span>
+                <h3 class="text-sm font-bold truncate">${s.name}</h3>
+              </div>
+              <p class="text-xs text-slate-500 mt-0.5 hc-muted">${s.line}</p>
+            </div>
+            <div class="text-right shrink-0">
+              <div class="text-sm font-extrabold text-sky-700">${s.distKm.toFixed(2)} km</div>
+              <div class="text-[11px] text-slate-500 hc-muted">~${s.walkMin} min walk</div>
+            </div>
+          </div>
+          <div class="mt-2.5 pt-2 border-t border-slate-100 flex items-center gap-2">
+            <button type="button" onclick="focusStation('${s.id}')" class="flex-1 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold">Map</button>
+            <button type="button" onclick="openStationModal('${s.id}')" class="flex-1 py-1.5 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 text-xs font-semibold">Details</button>
+            <button type="button" onclick="setAsDestination('${s.id}')" class="flex-1 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">Route</button>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  function renderLines() {
+    document.getElementById('linesContainer').innerHTML = TRANSIT_LINES.map(line => `
+      <div class="bg-white rounded-2xl border ${line.border} shadow-sm p-4 hc-card">
+        <span class="inline-block px-2 py-0.5 rounded-full text-[11px] font-bold text-white ${line.color}">${line.badge}</span>
+        <h3 class="text-sm font-bold mt-1.5">${line.title}</h3>
+        <p class="text-xs text-slate-500 hc-muted">${line.span}</p>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 my-3 text-xs bg-slate-50 rounded-xl p-2.5 hc-input">
+          <div><span class="text-slate-500 hc-muted">Hours:</span> <strong>${line.hours}</strong></div>
+          <div><span class="text-slate-500 hc-muted">Freq:</span> <strong>${line.freq}</strong></div>
+          <div class="sm:col-span-2"><span class="text-slate-500 hc-muted">Fare:</span> <strong>${line.fare}</strong></div>
+        </div>
+        <div class="flex flex-wrap gap-1.5">
+          ${line.stops.map((st, i) => `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium ${line.bgLight} text-slate-800 border ${line.border}">${i > 0 ? '<span class="text-slate-400">›</span>' : ''}${st}</span>`).join('')}
+        </div>
+      </div>
+    `).join('');
+  }
+
+  function renderReports() {
+    document.getElementById('reportBadge').textContent = reports.length;
+    document.getElementById('reportsList').innerHTML = reports.map(r => {
+      const resolved = !!r.resolved;
+      const votes = Number(r.votes || 0);
+      const badgeCls = resolved
+        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+        : r.severity === 'Out of Service'
+          ? 'bg-rose-50 text-rose-700 border-rose-200'
+          : r.severity === 'Needs Attention'
+            ? 'bg-amber-50 text-amber-800 border-amber-200'
+            : 'bg-sky-50 text-sky-700 border-sky-200';
+      return `
+        <div class="bg-white rounded-xl border ${resolved ? 'border-emerald-200 opacity-85' : 'border-slate-200'} p-3.5 shadow-sm hc-card">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold border ${badgeCls}">${resolved ? 'Resolved' : r.severity}</span>
+              <span class="ml-1 text-[11px] font-semibold text-slate-500 hc-muted">${r.type}</span>
+              <h4 class="text-sm font-bold mt-1 ${resolved ? 'line-through text-slate-500' : ''}">${r.stationName}</h4>
+            </div>
+            <span class="text-[10px] text-slate-400 shrink-0">${r.date}</span>
+          </div>
+          <p class="text-xs text-slate-600 mt-1.5 hc-muted">${r.note}</p>
+          <div class="mt-2.5 pt-2 border-t border-slate-100 flex items-center justify-between gap-2 text-[11px]">
+            <button type="button" onclick="upvoteReport('${r.id}')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-sky-50 hover:text-sky-700 border border-slate-200 font-semibold transition">
+              👍 ${votes} ${lang === 'kn' ? 'ಸಮರ್ಥನೆ' : 'Confirm'}
+            </button>
+            <div class="flex items-center gap-1.5">
+              <button type="button" onclick="toggleResolveReport('${r.id}')" class="px-2.5 py-1 rounded-lg ${resolved ? 'bg-slate-100 text-slate-600' : 'bg-emerald-50 text-emerald-700 border border-emerald-200'} font-semibold transition">
+                ${resolved ? (lang === 'kn' ? 'ಮತ್ತೆ ತೆರೆಯಿರಿ' : 'Reopen') : (lang === 'kn' ? 'ಪರಿಹಾರವಾಯಿತು' : 'Mark Resolved')}
+              </button>
+              <button type="button" onclick="deleteReport('${r.id}')" title="Delete report" class="px-2 py-1 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 font-semibold hover:bg-rose-100 transition">
+                ✕
+              </button>
+            </div>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  window.upvoteReport = function (id) {
+    const r = reports.find(x => x.id === id);
+    if (!r) return;
+    r.votes = (r.votes || 0) + 1;
+    saveReports(reports);
+    renderReports();
+    announce(`Confirmed report at ${r.stationName}. Total confirmations: ${r.votes}.`);
+  };
+
+  window.toggleResolveReport = function (id) {
+    const r = reports.find(x => x.id === id);
+    if (!r) return;
+    r.resolved = !r.resolved;
+    saveReports(reports);
+    renderReports();
+    showToast(r.resolved ? 'Report marked as resolved' : 'Report reopened');
+  };
+
+  window.deleteReport = function (id) {
+    reports = reports.filter(x => x.id !== id);
+    saveReports(reports);
+    renderReports();
+    showToast('Report removed');
+  };
+
+  window.openStationModal = function (id) {
+    const s = getStation(id);
+    if (!s) return;
+    const dist = haversineKm(userLoc.lat, userLoc.lng, s.lat, s.lng).toFixed(2);
+    const barColor = s.id === 'basaveshwara' ? 'bg-orange-600' : s.type === 'metro' ? 'bg-emerald-600' : s.type === 'bus' ? 'bg-blue-600' : 'bg-cyan-700';
+    document.getElementById('modalContent').innerHTML = `
+      <div class="${barColor} text-white px-5 py-4 flex items-start justify-between gap-3">
+        <div>
+          <span class="text-[11px] font-semibold uppercase tracking-wider opacity-90">${s.line} • ${s.code}</span>
+          <h3 class="text-lg font-extrabold mt-0.5">${s.name}</h3>
+        </div>
+        <button type="button" onclick="closeStationModal()" class="w-8 h-8 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center text-white font-bold">✕</button>
+      </div>
+      <div class="p-5 space-y-3 text-xs sm:text-sm">
+        <div class="flex flex-wrap gap-2">
+          <span class="px-2.5 py-1 rounded-full text-xs font-semibold ${s.accessible ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-amber-50 text-amber-800 border border-amber-200'}">
+            ${s.accessible ? 'Wheelchair Accessible' : 'Limited Accessibility'}
+          </span>
+          <span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-sky-50 text-sky-700 border border-sky-200">${dist} km away</span>
+        </div>
+        <div><div class="text-[11px] font-bold uppercase text-slate-400">Operating Hours</div><div class="text-slate-700 mt-0.5 hc-card">${s.hours}</div></div>
+        <div><div class="text-[11px] font-bold uppercase text-slate-400">Connections</div><div class="text-slate-700 mt-0.5 hc-card">${s.connections}</div></div>
+        <div><div class="text-[11px] font-bold uppercase text-slate-400">Entry / Exit Gates</div>
+          <ul class="mt-1 space-y-1 text-slate-700 hc-card">${s.gates.map(g => `<li class="flex items-start gap-1.5"><span class="text-emerald-600 font-bold">•</span><span>${g}</span></li>`).join('')}</ul>
+        </div>
+        <div class="pt-2 flex gap-2">
+          <button type="button" onclick="setAsOrigin('${s.id}'); closeStationModal();" class="flex-1 py-2 rounded-xl border border-slate-300 text-xs font-bold hover:bg-slate-100">Set Origin</button>
+          <button type="button" onclick="setAsDestination('${s.id}'); closeStationModal();" class="flex-1 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700">Set Destination</button>
+        </div>
+      </div>
+    `;
+    const m = document.getElementById('stationModal');
+    m.classList.remove('hidden'); m.classList.add('flex');
+  };
+
+  window.closeStationModal = function () {
+    const m = document.getElementById('stationModal');
+    m.classList.add('hidden'); m.classList.remove('flex');
+  };
+
+  window.focusStation = function (id) {
+    const s = getStation(id);
+    if (!s) return;
+    stopTracking();
+    map.setView([s.lat, s.lng], 15);
+    showToast(`Centered on ${s.name}`);
+  };
+
+  window.setAsOrigin = function (id) {
+    document.getElementById('originSelect').value = id;
+    switchTab('planner');
+    renderPlanner();
+  };
+
+  window.setAsDestination = function (id) {
+    document.getElementById('destSelect').value = id;
+    switchTab('planner');
+    renderPlanner();
+  };
+
+  function switchTab(tab) {
+    activeTab = tab;
+    document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+    document.getElementById(`tab-${tab}`).classList.remove('hidden');
+
+    document.querySelectorAll('.nav-tab').forEach(btn => {
+      const isActive = btn.dataset.tab === tab;
+      btn.classList.toggle('border-emerald-600', isActive);
+      btn.classList.toggle('text-emerald-700', isActive);
+      btn.classList.toggle('font-semibold', isActive);
+      btn.classList.toggle('border-transparent', !isActive);
+      btn.classList.toggle('text-slate-600', !isActive);
+    });
+    if (tab === 'planner') renderPlanner();
+    setTimeout(() => map.invalidateSize(), 120);
+  }
+
+  function updateUserLocation(lat, lng, label) {
+    userLoc = { lat, lng, label };
+    document.getElementById('activeLocLabel').textContent = label;
+    document.getElementById('activeCoords').textContent = `(${lat.toFixed(4)}, ${lng.toFixed(4)})`;
+    renderUserMarker();
+    renderMarkers();
+    renderNearby();
+    renderLiveVehicles();
+    map.setView([lat, lng], 13);
+  }
+
+  function initApp() {
+    const originSel = document.getElementById('originSelect');
+    const destSel = document.getElementById('destSelect');
+    const repSel = document.getElementById('repStation');
+    STATIONS.forEach(s => {
+      const optHtml = `<option value="${s.id}">${s.name}</option>`;
+      originSel.insertAdjacentHTML('beforeend', optHtml);
+      destSel.insertAdjacentHTML('beforeend', optHtml);
+      repSel.insertAdjacentHTML('beforeend', optHtml);
+    });
+    originSel.value = 'peenya';
+    destSel.value = 'majestic';
+
+    document.getElementById('statHubs').textContent = STATIONS.length;
+    document.getElementById('statAccessible').textContent = STATIONS.filter(s => s.accessible).length;
+
+    initMap();
+    renderLiveVehicles();
+    renderSavedRoutes();
+    renderPlanner();
+    renderNearby();
+    renderLines();
+    renderReports();
+    startSimulation();
+    lucide.createIcons();
+
+    document.querySelectorAll('.nav-tab').forEach(btn => {
+      btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+    });
+
+    document.querySelectorAll('.op-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        activeOp = btn.dataset.op;
+        document.querySelectorAll('.op-btn').forEach(b => {
+          b.classList.toggle('ring-2', b.dataset.op === activeOp);
+          b.classList.toggle('ring-offset-1', b.dataset.op === activeOp);
+          b.classList.toggle('ring-slate-500', b.dataset.op === activeOp);
+        });
+        renderLiveVehicles();
+      });
+    });
+
+    document.getElementById('liveSearch').addEventListener('input', renderLiveVehicles);
+
+    document.getElementById('btnToggleSim').addEventListener('click', () => {
+      simRunning = !simRunning;
+      document.getElementById('simText').textContent = simRunning ? 'Pause' : 'Resume';
+      showToast(simRunning ? 'Live fleet simulation resumed' : 'Live fleet simulation paused');
+    });
+
+    document.getElementById('btnStopTrack').addEventListener('click', stopTracking);
+    document.getElementById('btnMapSat').addEventListener('click', () => setBasemap('satellite'));
+    document.getElementById('btnMapStreet').addEventListener('click', () => setBasemap('street'));
+
+    originSel.addEventListener('change', renderPlanner);
+    destSel.addEventListener('change', renderPlanner);
+
+    document.getElementById('btnSaveRoute').addEventListener('click', () => {
+      const from = originSel.value;
+      const to = destSel.value;
+      if (from === to) {
+        showToast('Pick two different stops to save.');
+        return;
+      }
+      if (savedRoutes.some(r => r.from === from && r.to === to)) {
+        showToast('This route is already saved.');
+        return;
+      }
+      savedRoutes.unshift({ from, to });
+      if (savedRoutes.length > 6) savedRoutes.pop();
+      saveSavedRoutes(savedRoutes);
+      renderSavedRoutes();
+      showToast('Route saved for quick access!');
+    });
+
+    document.getElementById('btnSwap').addEventListener('click', () => {
+      const tmp = originSel.value;
+      originSel.value = destSel.value;
+      destSel.value = tmp;
+      renderPlanner();
+    });
+
+    document.querySelectorAll('.pref-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        activePref = btn.dataset.pref;
+        document.querySelectorAll('.pref-btn').forEach(b => {
+          const active = b.dataset.pref === activePref;
+          b.className = active
+            ? 'pref-btn px-2 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 text-white border border-emerald-600 transition'
+            : 'pref-btn px-2 py-1.5 rounded-lg text-xs font-medium bg-slate-50 text-slate-700 border border-slate-200 hover:bg-slate-100 transition hc-input';
+        });
+        renderPlanner();
+      });
+    });
+
+    document.querySelectorAll('.fac-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        activeFacilityFilter = btn.dataset.filter;
+        document.querySelectorAll('.fac-btn').forEach(b => {
+          b.classList.toggle('ring-2', b.dataset.filter === activeFacilityFilter);
+          b.classList.toggle('ring-offset-1', b.dataset.filter === activeFacilityFilter);
+          b.classList.toggle('ring-slate-500', b.dataset.filter === activeFacilityFilter);
+        });
+        renderNearby();
+      });
+    });
+
+    document.getElementById('nearbySearch').addEventListener('input', renderNearby);
+
+    document.querySelectorAll('.layer-toggle').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const layer = btn.dataset.layer;
+        activeLayers[layer] = !activeLayers[layer];
+        btn.classList.toggle('opacity-40', !activeLayers[layer]);
+        if (metroTrackLayer) {
+          if (activeLayers.metro && !map.hasLayer(metroTrackLayer)) metroTrackLayer.addTo(map);
+          if (!activeLayers.metro && map.hasLayer(metroTrackLayer)) map.removeLayer(metroTrackLayer);
+        }
+        renderMarkers();
+        updateBusMarkers();
+      });
+    });
+
+    document.getElementById('btnResetMap').addEventListener('click', () => {
+      stopTracking();
+      map.setView([13.015, 77.535], 12);
+    });
+
+    document.getElementById('simLocation').addEventListener('change', (e) => {
+      const s = getStation(e.target.value);
+      if (s) {
+        updateUserLocation(s.lat, s.lng, s.name);
+        originSel.value = s.id;
+        renderPlanner();
+        showToast(`Reference set to ${s.name}`);
+      }
+    });
+
+    document.getElementById('btnLocate').addEventListener('click', () => {
+      if (!navigator.geolocation) {
+        showToast('GPS not supported — use the demo dropdown.');
+        return;
+      }
+      showToast('Checking device GPS...');
+      navigator.geolocation.getCurrentPosition(
+        pos => {
+          updateUserLocation(pos.coords.latitude, pos.coords.longitude, 'Your GPS Location');
+          showToast('Updated from your GPS!');
+        },
+        () => showToast('GPS unavailable — using Peenya demo location.'),
+        { timeout: 6000 }
+      );
+    });
+
+    document.getElementById('btnLang').addEventListener('click', () => {
+      applyLanguage(lang === 'en' ? 'kn' : 'en');
+    });
+
+    document.getElementById('btnFont').addEventListener('click', () => {
+      document.body.classList.toggle('large-text');
+      showToast(document.body.classList.contains('large-text') ? 'Large text enabled' : 'Standard text restored');
+    });
+
+    document.getElementById('btnContrast').addEventListener('click', () => {
+      document.body.classList.toggle('high-contrast');
+      showToast(document.body.classList.contains('high-contrast') ? 'High contrast enabled' : 'Standard theme restored');
+    });
+
+    document.getElementById('stationModal').addEventListener('click', (e) => {
+      if (e.target.id === 'stationModal') closeStationModal();
+    });
+
+    document.getElementById('reportForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const s = getStation(document.getElementById('repStation').value);
+      reports.unshift({
+        id: 'r_' + Date.now(),
+        stationId: s.id,
+        stationName: s.name,
+        type: document.getElementById('repType').value,
+        severity: document.getElementById('repSeverity').value,
+        note: document.getElementById('repNote').value.trim(),
+        date: 'Dec 30, 2026'
+      });
+      saveReports(reports);
+      renderReports();
+      document.getElementById('repNote').value = '';
+      showToast('Community report saved!');
+    });
+  }
+
+  window.addEventListener('load', initApp);
+</script>
+</body>
+</html>
