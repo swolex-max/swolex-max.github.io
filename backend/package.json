@@ -1,0 +1,14 @@
+{
+  "name": "transitmitra-backend",
+  "version": "1.0.0",
+  "description": "Production starter API for TransitMitra (Shared Community Reports, Cached OSRM Proxy, GTFS Adapter)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node ../tests/routing.test.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^4.19.2"
+  }
+}
